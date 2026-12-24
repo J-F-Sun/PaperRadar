@@ -58,7 +58,7 @@ class Editor(ModalScreen):
                 id="goal",
             )
             yield Input(value=p.note, placeholder="个人备注", id="note")
-            yield Button("保存", variant="primary")
+            yield Button("Ctrl+S 保存", variant="primary")
             yield Static("Ctrl+S 保存 · Esc 取消", id="error", markup=False)
 
     def on_button_pressed(self):
@@ -108,10 +108,20 @@ class Shortcuts(ModalScreen):
                     ],
                 ),
                 (
+                    "订阅与审核弹窗",
+                    [
+                        ("r / R / p", "检查此项、检查全部、暂停或恢复"),
+                        ("y / n", "接受、忽略审核项"),
+                        ("o / Esc", "打开官网、返回"),
+                        ("Ctrl+↑ / ↓", "向上或向下滚动详情"),
+                    ],
+                ),
+                (
                     "操作",
                     [
                         ("Tab / Shift+Tab", "切换控件"),
-                        ("Enter / Ctrl+S", "读取网址或确认选项、保存表单"),
+                        ("Ctrl+R / Ctrl+S", "读取网址、保存表单"),
+                        ("Enter", "网址栏读取、确认选中按钮"),
                         ("Esc", "关闭弹窗"),
                         ("? / Ctrl+P", "快捷键列表、命令面板"),
                         ("q", "退出"),
@@ -390,11 +400,16 @@ class Radar(App):
 
     def details(self):
         r = self.current()
-        self.query_one("#detail", Static).update(
+        detail = Text(
             r.details(datetime.now().astimezone())
             if r
             else "没有匹配项，Esc 清除搜索。"
         )
+        if r and r.track.deadline:
+            detail.highlight_regex(
+                r"(?m)^(?:截稿日|原时区|本地) +\d{4}-\d{2}-\d{2}.*$", "bold #ff6666"
+            )
+        self.query_one("#detail", Static).update(detail)
 
     def on_option_list_option_highlighted(self):
         self.details()

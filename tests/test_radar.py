@@ -217,3 +217,28 @@ def test_footer_shortcuts_and_home():
             assert ui.items.highlighted == 0
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("key", "labels"),
+    [
+        ("isit-2027", ["原时区", "本地"]),
+        ("nano-paper-2027", ["截稿日"]),
+        ("jmlr", []),
+    ],
+)
+def test_current_deadline_highlight(key, labels):
+    async def scenario():
+        ui = Radar({key: load()[key]}, assisted=False)
+        ui.history = True
+        async with ui.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            text = ui.query_one("#detail").content
+            highlighted = [
+                text.plain[s.start : s.end]
+                for s in text.spans
+                if s.style == "bold #ff6666"
+            ]
+            assert [line.split()[0] for line in highlighted] == labels
+
+    asyncio.run(scenario())

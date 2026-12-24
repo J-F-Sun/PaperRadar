@@ -42,7 +42,10 @@ class Dialog(ModalScreen):
 
 class Add(Dialog):
     AUTO_FOCUS = "#url"
-    BINDINGS = [("ctrl+s", "save", "确认保存")]
+    BINDINGS = [("ctrl+s", "save", "确认保存"), ("ctrl+r", "fetch", "读取网址")]
+
+    def action_fetch(self):
+        self.query_one("#fetch", Button).press()
 
     def action_save(self):
         self.query_one("#save", Button).press()
@@ -65,7 +68,7 @@ class Add(Dialog):
             )
             with Horizontal():
                 yield Input(placeholder="https://…", id="url")
-                yield Button("读取", id="fetch", variant="primary")
+                yield Button("Ctrl+R 读取", id="fetch", variant="primary")
             yield Static(
                 "无法读取时可手填。保存前请核对类型、年份与各通道日期。",
                 id="info",
@@ -97,7 +100,7 @@ class Add(Dialog):
                 placeholder="专刊列表标题关键词，逗号分隔，留空全部（可选）",
                 id="keywords",
             )
-            yield Button("确认保存", id="save", variant="success")
+            yield Button("Ctrl+S 确认保存", id="save", variant="success")
 
     def field(self, key):
         return self.query_one("#" + key, Input)
@@ -213,6 +216,39 @@ class Add(Dialog):
 
 
 class Manager(Dialog):
+    BINDINGS = [
+        ("r", "button('one')", "检查此项"),
+        ("R", "button('all')", "检查全部"),
+        ("p", "button('pause')", "暂停/恢复"),
+        ("y", "button('approve')", "接受"),
+        ("n", "button('reject')", "忽略"),
+        ("o", "button('open')", "官网"),
+        ("j", "move(1)", "下一项"),
+        ("k", "move(-1)", "上一项"),
+        ("ctrl+down", "detail(1)", "详情下滚"),
+        ("ctrl+up", "detail(-1)", "详情上滚"),
+    ]
+
+    def action_button(self, key):
+        # Only activate buttons present in the current dialog.
+        for button in self.query(Button):
+            if button.id == key:
+                button.press()
+                return
+
+    def action_move(self, direction):
+        options = self.query_one(OptionList)
+        options.focus()
+        if direction > 0:
+            options.action_cursor_down()
+        else:
+            options.action_cursor_up()
+
+    def action_detail(self, direction):
+        self.query_one("#preview", Static).scroll_relative(
+            y=direction * 3, animate=False
+        )
+
     def __init__(self, inbox=False):
         super().__init__()
         self.inbox = inbox
@@ -227,17 +263,17 @@ class Manager(Dialog):
             )
             yield OptionList()
             yield Static("", id="preview", markup=False)
-            yield Static("Esc 返回", id="info", markup=False)
+            yield Static("↑↓ / j k 选项 · Ctrl+↑↓ 滚动详情", id="info", markup=False)
             with Horizontal():
                 if self.inbox:
-                    yield Button("接受", id="approve", variant="success")
-                    yield Button("忽略", id="reject")
+                    yield Button("y 接受", id="approve", variant="success")
+                    yield Button("n 忽略", id="reject")
                 else:
-                    yield Button("检查此项", id="one")
-                    yield Button("检查全部", id="all")
-                    yield Button("暂停/恢复", id="pause")
-                yield Button("官网", id="open")
-                yield Button("返回", id="back")
+                    yield Button("r 检查此项", id="one")
+                    yield Button("R 检查全部", id="all")
+                    yield Button("p 暂停/恢复", id="pause")
+                yield Button("o 官网", id="open")
+                yield Button("Esc 返回", id="back")
 
     def on_mount(self):
         self.refresh_list()
@@ -316,7 +352,11 @@ class Manager(Dialog):
             if self.sources[key].mode == "feed":
                 keywords = "、".join(self.sources[key].keywords) or "全部主题"
                 message += f"\n专刊关键词 · {keywords}"
-        self.query_one("#preview", Static).update(message)
+        preview = self.query_one("#preview", Static)
+        preview.update(message)
+        if key != getattr(self, "_preview_key", None):
+            preview.scroll_home(animate=False)
+            self._preview_key = key
 
     def on_button_pressed(self, event):
         action = event.button.id
