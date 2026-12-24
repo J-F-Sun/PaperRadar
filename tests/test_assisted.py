@@ -82,11 +82,17 @@ def test_assisted_and_review(monkeypatch):
 
     monkeypatch.setattr(subs, "datetime", FrozenClock)
 
+    async def wait_for_initial_sync(ui):
+        # on_mount schedules start_sync after refresh, before any worker exists.
+        refreshed = asyncio.Event()
+        ui.call_after_refresh(refreshed.set)
+        await asyncio.wait_for(refreshed.wait(), timeout=3)
+        await ui.workers.wait_for_complete()
+
     async def scenario():
         ui = Radar(load())
         async with ui.run_test(size=(80, 24)) as pilot:
-            await pilot.pause()
-            await ui.workers.wait_for_complete()
+            await wait_for_initial_sync(ui)
             assert len(calls) == 1
             assert "待审核 1" in str(ui.bar.content)
             assert load()["icc-2027"].track.deadline == date(2027, 1, 17)
@@ -97,8 +103,7 @@ def test_assisted_and_review(monkeypatch):
             assert "待审核 0" in str(ui.bar.content)
         ui = Radar(load())
         async with ui.run_test() as pilot:
-            await pilot.pause()
-            await ui.workers.wait_for_complete()
+            await wait_for_initial_sync(ui)
             assert len(calls) == 1
             await pilot.press("r")
             await ui.workers.wait_for_complete()
