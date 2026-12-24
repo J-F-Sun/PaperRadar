@@ -36,6 +36,7 @@ def render(rows, now, as_json):
                 [
                     {
                         "id": r.track.id,
+                        "display_title": r.display_title,
                         "venue": r.venue.model_dump(mode="json", exclude={"tracks"}),
                         "track": r.track.model_dump(mode="json"),
                         "personal": r.personal.model_dump(mode="json"),
@@ -73,7 +74,7 @@ def render(rows, now, as_json):
             if r.day()
             else "dim"
         )
-        label = ("★ " if p.starred else "") + r.venue.title
+        label = ("★ " if p.starred else "") + r.display_title
         if r.venue.kind != "si":
             label += " · " + t.name
         if t.previous:
@@ -191,12 +192,13 @@ def tui():
 @app.command()
 def subscriptions():
     """查看订阅和上次检查结果。"""
-    from .core import catalog, library
+    from .core import catalog, library, read_state
 
     lib = library()
+    aliases = read_state().get("_aliases", {})
     for key, s in catalog(lib)[0].items():
         typer.echo(
-            f"{key}  {'暂停' if key in lib.paused else '追踪'}  {s.mode}  {s.name}\n  {s.url}\n  {lib.checks.get(key, '尚未检查')}"
+            f"{key}  {'暂停' if key in lib.paused else '追踪'}  {s.mode}  {aliases.get('series:' + key, s.name)}\n  {s.url}\n  {lib.checks.get(key, '尚未检查')}"
         )
 
 
@@ -218,14 +220,15 @@ def update(key: str | None = typer.Argument(None)):
 @app.command()
 def inbox():
     """列出待审核项目。"""
-    from .core import library
+    from .core import library, read_state
 
+    aliases = read_state().get("_aliases", {})
     candidates = library().inbox
     if not candidates:
         typer.echo("暂无待审核项目")
     for key, c in candidates.items():
         typer.echo(
-            f"{key}  {c.reason}  {c.venue.title}\n{c.venue.source}\n{c.evidence}"
+            f"{key}  {c.reason}  {c.venue.display(aliases.get(c.venue.alias_key))}\n{c.venue.source}\n{c.evidence}"
         )
 
 

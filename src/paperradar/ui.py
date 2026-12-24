@@ -14,7 +14,11 @@ from .dialogs import Add, Manager
 
 
 class Editor(ModalScreen):
-    BINDINGS = [("escape", "dismiss", "取消")]
+    AUTO_FOCUS = "#alias"
+    BINDINGS = [("escape", "dismiss", "取消"), ("ctrl+s", "save", "保存")]
+
+    def action_save(self):
+        self.query_one(Button).press()
 
     def __init__(self, row):
         super().__init__()
@@ -23,7 +27,19 @@ class Editor(ModalScreen):
     def compose(self):
         p = self.row.personal
         with VerticalScroll(id="dialog"):
-            yield Static("个人投稿计划  /  " + self.row.track.id)
+            v = self.row.venue
+            label = (
+                "专刊短标题"
+                if v.kind == "si"
+                else "会议缩写（自动附加年份）"
+                if v.edition
+                else "期刊缩写"
+                if v.kind in ("journal", "watchlist")
+                else "显示名称"
+            )
+            yield Static(v.title, markup=False, id="full_title")
+            yield Static(label + "  ·  留空恢复原名")
+            yield Input(value=self.row.alias, placeholder="输入简称", id="alias")
             yield Select(
                 [(s, s) for s in get_args(Status)],
                 value=p.status,
@@ -37,12 +53,14 @@ class Editor(ModalScreen):
             )
             yield Input(value=p.note, placeholder="个人备注", id="note")
             yield Button("保存", variant="primary")
-            yield Static("Esc 取消", id="error", markup=False)
+            yield Static("Ctrl+S 保存 · Esc 取消", id="error", markup=False)
 
     def on_button_pressed(self):
         try:
             p = save(
                 self.row.track.id,
+                venue=self.row.venue,
+                alias=self.query_one("#alias", Input).value,
                 status=self.query_one(Select).value,
                 goal=self.query_one("#goal", Input).value or None,
                 note=self.query_one("#note", Input).value,
@@ -69,7 +87,8 @@ class Radar(App):
     .compact #main {layout: vertical;}
     .compact #items, .compact #right {width: 100%; height: 1fr;}
     Editor {align: center middle; background: #060b15 65%;}
-    #dialog {width: 90%; max-width: 65; height: 19; border: round #63e8d3; padding: 1 2; background: #142740;}
+    #dialog {width: 90%; max-width: 65; height: 24; max-height: 96%; border: round #63e8d3; padding: 1 2; background: #142740;}
+    #full_title {max-height: 3; color: #63e8d3;}
     #error {color: #ffbb80;}
     """
     BINDINGS = [
@@ -153,7 +172,7 @@ class Radar(App):
             entry = Table.grid(expand=True)
             entry.add_column(width=2)
             entry.add_column(ratio=1)
-            label = Text(r.venue.title, style="bold")
+            label = Text(r.display_title, style="bold")
             label.append("\n" + str(r.day() or "—") + "  ", "#99b7d6")
             n = (r.day() - now.date()).days if r.day() else 999
             label.append(
@@ -229,8 +248,12 @@ class Radar(App):
 
             def update(p):
                 if p:
-                    r.personal = p
+                    self.rows = load()
                     self.rebuild()
+                    for i, row in enumerate(self.visible_rows):
+                        if row.track.id == r.track.id:
+                            self.items.highlighted = i
+                            break
 
             self.push_screen(Editor(r), update)
 

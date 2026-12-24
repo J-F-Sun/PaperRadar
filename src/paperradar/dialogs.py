@@ -7,7 +7,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, Select, Static
 
-from .core import catalog, library
+from .core import catalog, library, read_state
 from .fetch import Page, event_hint, fetch
 from .subscriptions import add, parse_dates, review, toggle, update
 
@@ -221,6 +221,7 @@ class Manager(Dialog):
     def refresh_list(self):
         self.lib = library()
         self.sources, _ = catalog(self.lib)
+        aliases = read_state().get("_aliases", {})
         data = self.lib.inbox if self.inbox else self.sources
         self.keys = list(data)
         options = self.query_one(OptionList)
@@ -228,9 +229,9 @@ class Manager(Dialog):
         options.clear_options()
         for key, item in data.items():
             label = (
-                f"{item.reason} · {item.venue.title}"
+                f"{item.reason} · {item.venue.display(aliases.get(item.venue.alias_key))}"
                 if self.inbox
-                else f"{'暂停' if key in self.lib.paused else '追踪'}  {item.name} · {MODES[item.mode]}"
+                else f"{'暂停' if key in self.lib.paused else '追踪'}  {aliases.get('series:' + key, item.name)} · {MODES[item.mode]}"
             )
             options.add_option(Text(label))
         if data:

@@ -1,4 +1,4 @@
-# PaperRadar 0.2.1
+# PaperRadar 0.3.0
 
 个人会议和专刊追踪工具。CLI 和 Textual 工作台共用本地 YAML 与个人记录。日常查询可离线使用。读取 URL、检查订阅及打开官网时联网。未接入 LLM 或日历，默认不启用后台任务。
 
@@ -24,6 +24,15 @@ uv run radar tui
 | 校验本地数据 | `uv run radar check` |
 
 `--type` 支持 conference、workshop、si、journal 和 watchlist。默认隐藏日期已过、submitted 和 skipped 项。无精确时刻的日期按本机日历日计算，到次日即归入历史，临近截止请复查官网。AoE 按 UTC−12 换算，本地日期可能比官网晚一天。个人目标独立于官方截止，不改变排序或倒计时。
+
+## v0.3.0 自定义显示名称
+
+在 TUI 选中项目，按 `e` 编辑缩写或短标题，按 `Ctrl+S` 保存。清空后保存可恢复官方原名，按 Esc 取消。已过期项目可按 `h` 找到。
+
+- 年度会议和 Workshop 只需填写缩写，例如 `IEEE WCNC`。同一订阅的历届和后续届次、各投稿通道共用缩写，列表自动显示 `IEEE WCNC 2027` 等名称。
+- 期刊可设置简称。专刊短标题只用于该专刊，例如 `T-MBMC · MolComplex`，不会改变同刊其他专刊。
+- TUI 和 CLI 列表使用自定义名称，详情保留原名。搜索两者均可，JSON 的 `display_title` 为显示名称，`venue.title` 为原名。
+- 简称存储于个人状态文件的 `_aliases` 中。官方数据和订阅 ID 保持不变。
 
 ## v0.2.0 长期订阅
 
@@ -73,7 +82,7 @@ uv run radar set isit-2027 --star --status writing --goal 2027-01-05 --note "准
 uv run radar set isit-2027 --no-star --goal - --note ""
 ```
 
-TUI 中用 ↑ ↓ 或 j k 移动，/ 搜索，Enter 返回列表，Esc 清除搜索。f 循环类型，s 切换收藏，b 只看收藏，h 在进行中和含历史之间切换（含历史会额外显示已过期、已投稿和已跳过的项目，保留当前筛选），e 编辑状态、目标和备注，o 打开官网，q 退出。窄终端自动切换为上下布局。详情可滚动。
+TUI 中用 ↑ ↓ 或 j k 移动，/ 搜索，Enter 返回列表，Esc 清除搜索。f 循环类型，s 切换收藏，b 只看收藏，h 在进行中和含历史之间切换（含历史会额外显示已过期、已投稿和已跳过的项目，保留当前筛选），e 编辑简称、状态、目标和备注，o 打开官网，q 退出。窄终端自动切换为上下布局。详情可滚动。
 
 默认状态文件为 `~/.local/share/paperradar/state.json`，首次修改时创建。可用 `PAPERRADAR_STATE` 指定文件。请避免多个进程同时编辑。原清单中的 ISIT 重点标记与 JMLR 准备目标保留为文字，不预设个人状态。
 

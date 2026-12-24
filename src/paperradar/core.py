@@ -7,7 +7,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, TypeAdapter, model_validator
 
 Status = Literal["watching", "writing", "submitted", "skipped"]
 Kind = Literal["conference", "workshop", "si", "journal", "watchlist"]
@@ -91,11 +91,27 @@ class Venue(Model):
     notes: str
     tracks: list[Track] = Field(min_length=1)
 
+    @property
+    def alias_key(self):
+        if self.subscription and self.kind != "si":
+            return "series:" + self.subscription
+        return "venue:" + self.tracks[0].id
+
+    def display(self, alias: str | None):
+        if not alias:
+            return self.title
+        return f"{alias} {self.edition}" if self.edition else alias
+
 
 class Row(Model):
     venue: Venue
     track: Track
     personal: Personal
+    alias: str = ""
+
+    @property
+    def display_title(self):
+        return self.venue.display(self.alias)
 
     def local(self):
         stamp = self.track.instant()
@@ -163,14 +179,26 @@ def read_state():
     state = json.loads(path.read_text()) if path.exists() else {}
     if not isinstance(state, dict):
         raise ValueError(f"个人状态必须为对象 {path}")
-    for value in state.values():
-        Personal.model_validate(value)
+    for key, value in state.items():
+        if key == "_aliases":
+            TypeAdapter(dict[str, str]).validate_python(value)
+        else:
+            Personal.model_validate(value)
     return state
 
 
-def save(key, **changes):
+def save(key, *, venue: Venue | None = None, alias: str | None = None, **changes):
     state = read_state()
     p = Personal.model_validate({**state.get(key, {}), **changes})
+    if alias is not None and venue is not None:
+        alias = " ".join(alias.split())
+        if venue.edition:
+            alias = alias.removesuffix(f" {venue.edition}").strip()
+        aliases = state.setdefault("_aliases", {})
+        if alias:
+            aliases[venue.alias_key] = alias
+        else:
+            aliases.pop(venue.alias_key, None)
     state[key] = p.model_dump(mode="json")
     path = state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -262,7 +290,12 @@ def load():
     state = read_state()
     _, venues = catalog(library())
     return {
-        t.id: Row(venue=v, track=t, personal=state.get(t.id, {}))
+        t.id: Row(
+            venue=v,
+            track=t,
+            personal=state.get(t.id, {}),
+            alias=state.get("_aliases", {}).get(v.alias_key, ""),
+        )
         for v in venues.values()
         for t in v.tracks
     }
@@ -286,7 +319,16 @@ def select(
         if (
             query.casefold()
             not in " ".join(
-                [v.title, t.id, t.name, t.hint, *v.tags, v.notes, p.note]
+                [
+                    v.title,
+                    r.display_title,
+                    t.id,
+                    t.name,
+                    t.hint,
+                    *v.tags,
+                    v.notes,
+                    p.note,
+                ]
             ).casefold()
         ):
             continue

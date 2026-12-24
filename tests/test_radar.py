@@ -152,3 +152,42 @@ def test_wrapped_title_alignment():
                 assert " ".join(line[2:] for line in lines[:end]) == row.venue.title
 
     asyncio.run(scenario())
+
+
+def test_alias_scope_and_search():
+    rows = load()
+    for key, alias in [
+        ("jmlr", "ML Journal"),
+        ("tmbmc-molcomplex-2027", "复杂扩散"),
+        ("molcom-letter-2027", "MCW"),
+    ]:
+        save(key, venue=rows[key].venue, alias=alias)
+    updated = load()
+    assert updated["jmlr"].display_title == "ML Journal"
+    assert updated["tmbmc-molcomplex-2027"].display_title == "复杂扩散"
+    assert not updated["tmbmc-agentic-2027"].alias
+    assert updated["molcom-abstract-2027"].display_title == "MCW 2027"
+    for term in ("mcw 2027", "MolCom 2027"):
+        assert len(select(updated, now, query=term)) == 2
+    assert "MolCom 2027" in updated["molcom-letter-2027"].details(now)
+
+
+def test_alias_editor():
+    async def scenario():
+        ui = Radar(load())
+        async with ui.run_test(size=(80, 24)) as pilot:
+            await pilot.press("h", "/", "i", "s", "i", "t", "enter", "e")
+            assert ui.focused.id == "alias"
+            ui.screen.query_one("#alias", Input).value = "InfoTheory"
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            assert ui.current().display_title == "InfoTheory 2027"
+            assert "InfoTheory 2027" in ui.items.render_line(0).text
+            await pilot.press("e")
+            assert ui.screen.query_one("#alias", Input).value == "InfoTheory"
+            ui.screen.query_one("#alias", Input).value = ""
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            assert load()["isit-2027"].display_title == "IEEE ISIT 2027"
+
+    asyncio.run(scenario())

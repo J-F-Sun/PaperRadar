@@ -42,7 +42,13 @@ def test_annual(monkeypatch):
     sources, venues = catalog(library())
     assert len(sources) == 11 and len(venues) == 15
     assert all(v.subscription in sources for v in venues.values())
-    save("icc-2027", starred=True, status="submitted")
+    save(
+        "icc-2027",
+        venue=venues["icc-2027"],
+        alias="ICC 2027",
+        starred=True,
+        status="submitted",
+    )
 
     def icc(url):
         year = url.split("icc")[1][:4]
@@ -57,12 +63,15 @@ def test_annual(monkeypatch):
     proposals = library().inbox
     new = next(k for k, v in proposals.items() if v.venue.edition == 2028)
     subs.review(new, True)
+    assert load()[new].display_title == "ICC 2028"
     assert not load()[new].personal.starred
     assert load()["icc-2027"].personal.starred
     subs.review("icc-2027", True)
     assert load()["icc-2027"].track.previous == date(2027, 1, 17)
     subs.update("icc")
     assert [v.venue.edition for v in library().inbox.values()] == [2029]
+    subs.review(next(iter(library().inbox)), True)
+    assert "ICC 2029" in {r.display_title for r in load().values()}
     subs.toggle("icc")
     with pytest.raises(ValueError):
         subs.update("icc")
