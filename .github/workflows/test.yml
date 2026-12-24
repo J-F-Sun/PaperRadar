@@ -8,7 +8,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Avoid ARM runner capacity timeouts. bundle.yml smoke-tests both Mac architectures.
+        os: [windows-latest, macos-15-intel, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
