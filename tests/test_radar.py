@@ -191,3 +191,29 @@ def test_alias_editor():
             assert load()["isit-2027"].display_title == "IEEE ISIT 2027"
 
     asyncio.run(scenario())
+
+
+def test_footer_shortcuts_and_home():
+    from paperradar.ui import Shortcuts
+
+    async def scenario():
+        ui = Radar(load(), assisted=False)
+        async with ui.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            footer = ui.screen._compositor.render_strips()[-1].text
+            assert (
+                footer.split() == "/ 搜索 f 类型 s 收藏 o 官网 q 退出 ? 快捷键".split()
+            )
+            await pilot.press("F")
+            assert ui.kinds[ui.kind_index] == "journal"
+            await pilot.press("f", "h", "b", "f", "/", "i", "s", "i", "t", "enter", "?")
+            assert isinstance(ui.screen, Shortcuts)
+            await pilot.press("escape")
+            assert ui.history and ui.starred and ui.kind_index == 1
+            await pilot.press("H")
+            assert not ui.history and not ui.starred and ui.kind_index == 0
+            assert ui.query_one(Input).value == ""
+            assert ui.visible_rows == select(ui.rows, datetime.now().astimezone())
+            assert ui.items.highlighted == 0
+
+    asyncio.run(scenario())

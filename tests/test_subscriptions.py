@@ -240,3 +240,49 @@ def test_event_fallback_and_history(monkeypatch):
             assert ui.history and ui.current().venue.title.startswith("IEEE Wireless")
 
     asyncio.run(scenario())
+
+
+def test_feed_only_appears_in_manager_until_accepted(monkeypatch):
+    url = "https://journal.example.org/cfp"
+    page = parse(
+        url, b'<title>Special Issues</title><a href="/cfp/new">New molecular issue</a>'
+    )
+    monkeypatch.setattr(dialogs, "fetch", lambda _: page)
+
+    async def scenario():
+        ui = Radar(load(), assisted=False)
+        async with ui.run_test(size=(100, 36)) as pilot:
+            assert ui.kinds == [None, "conference", "workshop", "si", "journal"]
+            await pilot.press("h", "a")
+            ui.screen.field("url").value = url
+            await pilot.press("enter")
+            await ui.workers.wait_for_complete()
+            await pilot.pause()
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            assert all(r.venue.kind != "watchlist" for r in ui.visible_rows)
+            key = next(iter(library().subscriptions))
+            assert not any(r.venue.subscription == key for r in ui.visible_rows)
+            await pilot.press("u")
+            assert ui.screen.categories[key] == "feed"
+            assert ui.screen.categories["jsac"] == "feed"
+            assert ui.screen.categories["icc"] == "workshop"
+            assert ui.screen.categories["isit"] == "annual"
+            assert ui.screen.categories["jmlr"] == "journal"
+            await pilot.press("escape", "i")
+            await pilot.click("#approve")
+            await pilot.press("escape", "H", "f", "f", "f")
+            assert any(
+                r.venue.subscription == key and r.venue.kind == "si"
+                for r in ui.visible_rows
+            )
+
+    asyncio.run(scenario())
+
+
+def test_workshop_uses_annual_subscription():
+    key = subs.add(example(), "workshop", 2028)
+    assert library().subscriptions[key].mode == "annual"
+    assert {r.venue.kind for r in load().values() if r.venue.subscription == key} == {
+        "workshop"
+    }

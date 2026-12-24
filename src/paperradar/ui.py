@@ -7,11 +7,12 @@ from rich.table import Table
 from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Header, Input, OptionList, Select, Static
 
-from .core import Kind, Status, library, load, save, select
+from .core import Status, library, load, save, select
 from .dialogs import Add, Manager
 from .fetch import network_call
 from .subscriptions import apply_result, inspect_source, jobs
@@ -75,6 +76,69 @@ class Editor(ModalScreen):
         self.dismiss(p)
 
 
+class Shortcuts(ModalScreen):
+    BINDINGS = [("escape", "dismiss", "返回"), ("question_mark", "dismiss", "返回")]
+    DEFAULT_CSS = """
+    Shortcuts {align: center middle; background: #060b15 65%;}
+    Shortcuts VerticalScroll {width: 92%; max-width: 62; height: auto; max-height: 96%; background: #142740; border: round #63e8d3; padding: 0 2;}
+    """
+
+    def compose(self):
+        with VerticalScroll():
+            yield Static("[bold #63e8d3]快捷键[/]    Esc 或 ? 返回")
+            for title, rows in (
+                (
+                    "浏览与筛选",
+                    [
+                        ("↑ / k   ↓ / j", "上移、下移"),
+                        ("/   Enter   Esc", "搜索、返回列表、清除搜索"),
+                        ("f / F", "正向、反向切换类型"),
+                        ("H", "回到首页，重置筛选"),
+                        ("h", "显示或隐藏历史"),
+                        ("s / b", "切换收藏、只看收藏"),
+                    ],
+                ),
+                (
+                    "投稿与订阅",
+                    [
+                        ("e / o", "编辑投稿信息、打开官网"),
+                        ("a / u", "添加订阅、管理订阅与查看异常"),
+                        ("r / i", "刷新启用的订阅、审核变更"),
+                    ],
+                ),
+                (
+                    "操作",
+                    [
+                        ("Tab / Shift+Tab", "切换控件"),
+                        ("Enter / Ctrl+S", "读取网址或确认选项、保存表单"),
+                        ("Esc", "关闭弹窗"),
+                        ("? / Ctrl+P", "快捷键列表、命令面板"),
+                        ("q", "退出"),
+                    ],
+                ),
+            ):
+                grid = Table.grid(expand=True)
+                grid.add_column(width=18, style="bold #ffce77")
+                grid.add_column(ratio=1)
+                for key, description in rows:
+                    grid.add_row(key, description)
+                yield Static(f"[bold #63e8d3]{title}[/]")
+                yield Static(grid)
+
+
+PROJECT_TYPES = {
+    None: "全部类型",
+    "conference": "Conference",
+    "workshop": "Workshop",
+    "si": "Special Issue",
+    "journal": "Journal",
+}
+
+
+def project_rows(rows):
+    return {key: row for key, row in rows.items() if row.venue.kind in PROJECT_TYPES}
+
+
 class Radar(App):
     TITLE = "PaperRadar"
     CSS = """
@@ -99,19 +163,22 @@ class Radar(App):
     BINDINGS = [
         ("slash", "search", "搜索"),
         ("f", "filter", "类型"),
-        ("r", "refresh_sources", "刷新"),
-        ("a", "add", "添加"),
-        ("u", "subscriptions", "订阅"),
-        ("i", "inbox", "审核"),
         ("s", "star", "收藏"),
-        ("b", "bookmarks", "只看收藏"),
-        ("h", "all", "历史"),
-        ("e", "edit", "编辑"),
         ("o", "open", "官网"),
         ("q", "quit", "退出"),
-        ("escape", "clear", "清除"),
-        ("j", "down", "下移"),
-        ("k", "up", "上移"),
+        Binding("question_mark", "shortcuts", "快捷键", key_display="?"),
+        Binding("F", "reverse_filter", "反向类型", show=False),
+        Binding("H", "home", "首页", show=False),
+        Binding("r", "refresh_sources", "刷新", show=False),
+        Binding("a", "add", "添加", show=False),
+        Binding("u", "subscriptions", "订阅", show=False),
+        Binding("i", "inbox", "审核", show=False),
+        Binding("b", "bookmarks", "只看收藏", show=False),
+        Binding("h", "all", "历史", show=False),
+        Binding("e", "edit", "编辑", show=False),
+        Binding("escape", "clear", "清除", show=False),
+        Binding("j", "down", "下移", show=False),
+        Binding("k", "up", "上移", show=False),
     ]
 
     def __init__(self, rows, *, assisted=True):
@@ -120,9 +187,9 @@ class Radar(App):
         self.syncing = False
         self.reminded = set()
         self.finished = self.total = 0
-        self.rows = rows
+        self.rows = project_rows(rows)
         self.visible_rows = []
-        self.kinds = [None, *get_args(Kind)]
+        self.kinds = list(PROJECT_TYPES)
         self.kind_index = 0
         self.starred = False
         self.history = False
@@ -139,7 +206,7 @@ class Radar(App):
             yield OptionList(id="items")
             with VerticalScroll(id="right"):
                 yield Static(id="detail", markup=False)
-        yield Footer()
+        yield Footer(show_command_palette=False)
 
     def on_resize(self, event):
         self.screen_stack[0].set_class(event.size.width < 85, "compact")
@@ -286,7 +353,7 @@ class Radar(App):
             starred=self.starred,
             all_items=self.history,
         )
-        title = f"{kind or '全部类型'}  /  {len(self.visible_rows)} 项   {'★ 已收藏' if self.starred else ''}   {'含历史' if self.history else '进行中'}"
+        title = f"{PROJECT_TYPES[kind]}  /  {len(self.visible_rows)} 项   {'★ 已收藏' if self.starred else ''}   {'含历史' if self.history else '进行中'}"
         self.query_one("#summary", Static).update(title)
         self.items.clear_options()
         options = []
@@ -345,8 +412,24 @@ class Radar(App):
     def action_up(self):
         self.items.action_cursor_up()
 
-    def action_filter(self):
-        self.kind_index = (self.kind_index + 1) % len(self.kinds)
+    def action_shortcuts(self):
+        self.push_screen(Shortcuts())
+
+    def action_home(self):
+        self.kind_index = 0
+        self.history = self.starred = False
+        self.action_clear()
+        self.rebuild()
+        if self.visible_rows:
+            self.items.highlighted = 0
+            self.items.scroll_home(animate=False)
+            self.details()
+
+    def action_reverse_filter(self):
+        self.action_filter(-1)
+
+    def action_filter(self, direction=1):
+        self.kind_index = (self.kind_index + direction) % len(self.kinds)
         self.rebuild()
 
     def action_bookmarks(self):
@@ -371,7 +454,7 @@ class Radar(App):
 
             def update(p):
                 if p:
-                    self.rows = load()
+                    self.rows = project_rows(load())
                     self.rebuild()
                     for i, row in enumerate(self.visible_rows):
                         if row.track.id == r.track.id:
@@ -385,8 +468,11 @@ class Radar(App):
             webbrowser.open(str(r.venue.source))
 
     def reload_library(self, key=None):
-        self.rows = load()
+        self.rows = project_rows(load())
         self.show_status()
+        if isinstance(key, str) and library().subscriptions[key].mode == "feed":
+            self.notify("专刊订阅源已保存，按 u 管理，按 i 审核新专刊")
+            return
         if isinstance(key, str):
             self.starred = False
             self.kind_index = 0

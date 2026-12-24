@@ -77,6 +77,9 @@ def add(page, mode, year=None, tags=None, keywords=None):
     page = page.model_copy(deep=True, update={"url": str(parsed)})
     if not page.title.strip():
         raise ValueError("请填写名称")
+    workshop = mode == "workshop"
+    if workshop:
+        mode = "annual"
     if mode == "annual" and not year:
         raise ValueError("年度会议需要届次年份")
     if any(norm(s.url) == url for s in sources.values()) or any(
@@ -101,7 +104,7 @@ def add(page, mode, year=None, tags=None, keywords=None):
         "feed": "watchlist",
         "journal": "journal",
         "single": "si",
-        "annual": "conference",
+        "annual": "workshop" if workshop else "conference",
     }[mode]
     v = project(sub, page, kind, year if mode == "annual" else None, tags or [])
     lib.venues[v.tracks[0].id] = v

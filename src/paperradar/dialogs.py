@@ -11,9 +11,10 @@ from .fetch import Page, event_hint, fetch, network_call
 from .subscriptions import add, parse_dates, review, toggle
 
 MODES = {
-    "annual": "年度会议 / Workshop",
+    "annual": "年度会议",
+    "workshop": "年度 Workshop",
     "journal": "常规期刊",
-    "feed": "专刊列表",
+    "feed": "专刊订阅源",
     "single": "单个专刊",
 }
 
@@ -47,8 +48,8 @@ class Add(Dialog):
 
     def on_select_changed(self, event):
         self.field("keywords").display = event.value == "feed"
-        self.field("year").display = event.value == "annual"
-        self.field("dates").display = event.value in ("annual", "single")
+        self.field("year").display = event.value in ("annual", "workshop")
+        self.field("dates").display = event.value in ("annual", "workshop", "single")
         self.query_one("#date_help").display = self.field("dates").display
 
     page = None
@@ -80,7 +81,7 @@ class Add(Dialog):
                 "投稿日期   ·   YYYY-MM-DD 或 Regular=2028-01-10; WiP=2028-02-01，留空待定",
                 id="date_help",
             )
-            yield Input(placeholder="仅会议和单个专刊使用", id="dates")
+            yield Input(placeholder="会议、Workshop 和单个专刊使用", id="dates")
             yield Input(placeholder="研究标签，逗号分隔（可选）", id="tags")
             yield Input(
                 placeholder="专刊列表标题关键词，逗号分隔，留空全部（可选）",
@@ -124,7 +125,7 @@ class Add(Dialog):
             mode = self.query_one(Select).value
             year = (
                 int(self.value("year"))
-                if mode == "annual" and self.value("year")
+                if mode in ("annual", "workshop") and self.value("year")
                 else None
             )
 
@@ -176,7 +177,11 @@ class Add(Dialog):
         self.field("name").value = page.title
         self.field("year").value = str(page.year or "")
         self.field("dates").value = "; ".join(f"{k}={v}" for k, v in page.dates.items())
-        self.query_one(Select).value = page.mode
+        self.query_one(Select).value = (
+            "workshop"
+            if page.mode == "annual" and "workshop" in page.title.casefold()
+            else page.mode
+        )
         self.info(
             "请核对 · "
             + (
@@ -222,10 +227,22 @@ class Manager(Dialog):
     def refresh_list(self, *, focus=True):
         previous = self.current()
         self.lib = library()
-        self.sources, _ = catalog(self.lib)
+        self.sources, venues = catalog(self.lib)
+        workshops = {v.subscription for v in venues.values() if v.kind == "workshop"}
+        self.categories = {
+            key: (
+                "workshop"
+                if source.mode == "annual" and key in workshops
+                else source.mode
+            )
+            for key, source in self.sources.items()
+        }
         aliases = read_state().get("_aliases", {})
         data = self.lib.inbox if self.inbox else self.sources
         self.keys = list(data)
+        if not self.inbox:
+            order = list(MODES)
+            self.keys.sort(key=lambda key: order.index(self.categories[key]))
         options = self.query_one(OptionList)
         selected = (
             self.keys.index(previous)
@@ -233,12 +250,17 @@ class Manager(Dialog):
             else (options.highlighted or 0)
         )
         options.clear_options()
-        for key, item in data.items():
+        for key in self.keys:
+            item = data[key]
             label = (
                 f"{item.reason} · {item.venue.display(aliases.get(item.venue.alias_key))}"
                 if self.inbox
-                else f"{'暂停' if key in self.lib.paused else '追踪'}  {aliases.get('series:' + key, item.name)} · {MODES[item.mode]}"
+                else f"{'暂停' if key in self.lib.paused else '追踪'}  {aliases.get('series:' + key, item.name)} · {MODES[self.categories[key]]}"
             )
+            if not self.inbox and (failures := self.lib.failures.get(key)):
+                label += "  ·  " + (
+                    "仅下届检查失败" if set(failures) == {"next"} else "检查失败"
+                )
             options.add_option(Text(label))
         if data:
             options.highlighted = min(selected, len(data) - 1)
@@ -268,6 +290,16 @@ class Manager(Dialog):
             )
         elif key:
             message = f"{key}  ·  {self.sources[key].url}\n{self.lib.checks.get(key, '尚未检查')}"
+            if errors := self.lib.failures.get(key):
+                labels = {"next": "下一届", "feed": "专刊订阅源", "journal": "投稿指南"}
+                lines = [f"{key} · {self.lib.checks.get(key, '')[:16]}"]
+                for slot, reason in errors.items():
+                    scope = labels.get(slot, "已有项目 " + slot.removeprefix("item:"))
+                    lines.append(f"{scope} · {reason}")
+                message = "\n".join(lines)
+            if self.sources[key].mode == "feed":
+                keywords = "、".join(self.sources[key].keywords) or "全部主题"
+                message += f"\n专刊关键词 · {keywords}"
         self.query_one("#preview", Static).update(message)
 
     def on_button_pressed(self, event):
