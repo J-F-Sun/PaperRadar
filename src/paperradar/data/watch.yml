@@ -1,6 +1,7 @@
 - title: "JMLR"
   kind: journal
   tags: [pinn, ml]
+  subscription: jmlr
   source: https://jmlr.org/author-info.html
   checked: 2026-12-24
   notes: "作者指南提供常规投稿入口，未列固定截止日。"
@@ -13,6 +14,7 @@
 - title: "IEEE JSAC 2027"
   kind: watchlist
   tags: [mc, iobnt, communications]
+  subscription: jsac
   source: https://www.comsoc.org/publications/journals/ieee-jsac/cfp
   checked: 2026-12-24
   notes: "持续检查 ComSoc 专刊列表，本次未确认直接匹配 MC / IoBNT 的新专刊。"

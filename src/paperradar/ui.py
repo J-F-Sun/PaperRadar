@@ -9,7 +9,8 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Header, Input, OptionList, Select, Static
 
-from .core import Kind, Status, save, select
+from .core import Kind, Status, load, save, select
+from .dialogs import Add, Manager
 
 
 class Editor(ModalScreen):
@@ -74,6 +75,9 @@ class Radar(App):
     BINDINGS = [
         ("slash", "search", "搜索"),
         ("f", "filter", "类型"),
+        ("a", "add", "添加"),
+        ("u", "subscriptions", "订阅"),
+        ("i", "inbox", "审核"),
         ("s", "star", "收藏"),
         ("b", "bookmarks", "只看收藏"),
         ("h", "all", "历史"),
@@ -233,3 +237,26 @@ class Radar(App):
     def action_open(self):
         if r := self.current():
             webbrowser.open(str(r.venue.source))
+
+    def reload_library(self, key=None):
+        self.rows = load()
+        if isinstance(key, str):
+            self.starred = False
+            self.kind_index = 0
+            self.action_clear()
+            self.notify("已保存订阅 " + key)
+        self.rebuild()
+        if isinstance(key, str):
+            for i, row in enumerate(self.visible_rows):
+                if row.venue.subscription == key:
+                    self.items.highlighted = i
+                    break
+
+    def action_add(self):
+        self.push_screen(Add(), self.reload_library)
+
+    def action_subscriptions(self):
+        self.push_screen(Manager(), self.reload_library)
+
+    def action_inbox(self):
+        self.push_screen(Manager(True), self.reload_library)

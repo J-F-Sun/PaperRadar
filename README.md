@@ -1,6 +1,6 @@
-# PaperRadar 0.1.0
+# PaperRadar 0.2.0
 
-个人会议和专刊追踪工具。CLI 和 Textual 工作台共用本地 YAML 与个人记录。日常查询可离线使用，只有在 TUI 按 `o` 时才调用浏览器。不接入日历，也没有后台任务。
+个人会议和专刊追踪工具。CLI 和 Textual 工作台共用本地 YAML 与个人记录。日常查询可离线使用。读取 URL、检查订阅及打开官网时联网。未接入 LLM 或日历，默认不启用后台任务。
 
 ## 开始使用
 
@@ -24,6 +24,45 @@ uv run radar tui
 | 校验本地数据 | `uv run radar check` |
 
 `--type` 支持 conference、workshop、si、journal 和 watchlist。默认隐藏日期已过、submitted 和 skipped 项。无精确时刻的日期按本机日历日计算，到次日即归入历史，临近截止请复查官网。AoE 按 UTC−12 换算，本地日期可能比官网晚一天。个人目标独立于官方截止，不改变排序或倒计时。
+
+## v0.2.0 长期订阅
+
+按 `a` 粘贴公开 CFP、会议官网、期刊指南、专刊列表或含文字的 PDF 链接，按 Enter 读取。核对预填名称、类型、会议年份和投稿通道，按 Ctrl+S 或点击确认保存。抓取失败可以直接手填，Esc 取消。日期可以填 `2028-01-10` 或 `Regular=2028-01-10; WiP=2028-02-01`。留空表示待定。日期只精确到天，新录入的记录不推测时区。
+
+按 `u` 查看订阅、暂停或恢复、检查单项或全部。按 `i` 查看候选的来源、日期与提取依据，打开官网核对后接受或忽略。按 Esc 返回列表。暂停只停止检查，保留旧项目。首次添加时的确认直接保存项目，后续联网检查只生成待审核候选。审核日期变更后，旧时刻和时区不会自动套用到新日期。
+
+| 订阅方式 | 检查内容 |
+|---|---|
+| 年度会议 / Workshop | 检查当届日期，尝试替换 URL 中的年份或读取固定主页的同站下一届链接。接受新一届后继续检查下一年，旧届个人状态独立保留 |
+| 常规期刊 | 记录投稿指南正文摘要值，之后若正文变化则提示复查。动态内容也可能触发 |
+| 单个专刊 | 跟踪该 CFP 的投稿日期 |
+| 专刊列表 | 查找同站专刊链接，尝试读取表格末列的日期，缺失时待定。可用逗号分隔标题关键词，匹配任意一项即可 |
+
+[内置订阅](src/paperradar/data/subscriptions.yaml) 包含八个会议系列、JMLR、T-MBMC 和 JSAC。ICC 延续原来的 Workshop Papers 入口。T-MBMC 接收所有匹配链接，JSAC 按分子通信、IoBNT、纳米通信等关键词筛选。原有 18 个 track ID 不变。个人新增及审核结果保存在状态文件旁的 `state.subscriptions.json`，不会改写内置 YAML。备份时请同时保存这两个 JSON 文件。已审核的本地项目优先于同 ID 的内置数据。
+
+```sh
+uv run radar subscriptions
+uv run radar update icc
+uv run radar update
+uv run radar inbox
+uv run radar approve <候选ID>
+uv run radar approve <候选ID> --reject
+```
+
+检查只读取公开 HTTP(S) 标准端口，限制 6 MB，PDF 读取前 8 页，不运行网页脚本。使用日期规则与关键词，可能漏报、误报。官网更换域名、限制访问或未发布下一届时，不能保证发现。可从订阅面板查看错误，在官网恢复后重试。已知新地址时可以暂停旧订阅，再添加新网址。请核实原始 CFP，尤其是多轮投稿、延期及不同时区。
+
+### 可选的 macOS 每日检查
+
+默认按需检查。以下命令生成并加载每天本地时间 9 点运行的用户级任务。配置绑定当前虚拟环境路径，移动项目后需重新生成。定时任务只将检查结果写入本地，仍需进审核列表确认。
+
+```sh
+mkdir -p ~/Library/LaunchAgents
+agent=~/Library/LaunchAgents/local.paperradar.update.plist
+uv run radar schedule --hour 9 > "$agent"
+launchctl bootstrap "gui/$(id -u)" "$agent"
+```
+
+停用时执行 `launchctl bootout "gui/$(id -u)/local.paperradar.update"` 并移走上述 plist。未启用时无需执行。命令 `radar schedule` 本身只输出 plist。
 
 ## 个人计划
 

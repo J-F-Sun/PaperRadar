@@ -1,0 +1,45 @@
+- id: isit
+  name: IEEE ISIT
+  mode: annual
+  url: https://2027.ieee-isit.org/
+- id: molcom
+  name: MolCom
+  mode: annual
+  url: https://molecularcommunications.org/call-for-papers-abstracts-and-letters/
+- id: icc
+  name: IEEE ICC
+  mode: annual
+  url: https://icc2027.ieee-icc.org/authors/call-workshop-papers
+- id: bict
+  name: EAI BICT
+  mode: annual
+  url: https://bionetics.eai-conferences.org/2027/call-for-papers/
+- id: nano
+  name: IEEE-NANO
+  mode: annual
+  url: https://2027.ieeenano.org/submission/
+- id: nanocom
+  name: ACM NanoCom
+  mode: annual
+  url: https://nanocom.acm.org/nanocom2027/cfp.php
+- id: globecom
+  name: IEEE GLOBECOM
+  mode: annual
+  url: https://globecom2027.ieee-globecom.org/
+- id: wcsp
+  name: WCSP
+  mode: annual
+  url: http://www.ic-wcsp.org/
+- id: jmlr
+  name: JMLR
+  mode: journal
+  url: https://jmlr.org/author-info.html
+- id: jsac
+  keywords: [molecular, IoBNT, nano, bio-inspired, diffusion, physics-informed]
+  name: IEEE JSAC
+  mode: feed
+  url: https://www.comsoc.org/publications/journals/ieee-jsac/cfp
+- id: tmbmc
+  name: IEEE T-MBMC
+  mode: feed
+  url: https://www.comsoc.org/publications/journals/ieee-tmbmc/cfp

@@ -72,7 +72,17 @@ class Track(Model):
             return datetime.combine(self.deadline, self.clock, tzinfo=tz)
 
 
+class Subscription(Model):
+    id: str = Field(pattern=r"^[a-z0-9-]+$")
+    name: str = Field(min_length=1)
+    mode: Literal["annual", "journal", "feed", "single"]
+    url: HttpUrl
+    keywords: list[str] = []
+
+
 class Venue(Model):
+    subscription: str | None = None
+    edition: int | None = Field(None, ge=1900, le=2199)
     title: str
     kind: Kind
     tags: list[str]
@@ -110,6 +120,7 @@ class Row(Model):
         lines = [
             v.title,
             t.name + " · " + t.id,
+            f"订阅  {v.subscription or '—'}",
             " / ".join(v.tags),
             "",
             f"{t.verification} · {self.left(now)}",
@@ -169,25 +180,92 @@ def save(key, **changes):
     return p
 
 
-def load():
-    state = read_state()
+class Candidate(Model):
+    venue: Venue
+    reason: str
+    evidence: str
+    base: Venue | None = None
+
+
+class Library(Model):
+    subscriptions: dict[str, Subscription] = {}
+    venues: dict[str, Venue] = {}
+    paused: set[str] = set()
+    inbox: dict[str, Candidate] = {}
+    dismissed: dict[str, str] = {}
+    checks: dict[str, str] = {}
+    fingerprints: dict[str, str] = {}
+
+
+def library_path():
+    path = state_path()
+    return path.with_name(path.stem + ".subscriptions.json")
+
+
+def library():
+    path = library_path()
+    return (
+        Library.model_validate_json(path.read_bytes()) if path.exists() else Library()
+    )
+
+
+def store_library(lib):
+    catalog(lib)
+    path = library_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        f.write(lib.model_dump_json(indent=2))
+    Path(f.name).replace(path)
+
+
+def catalog(lib):
     folder = Path(
         os.getenv("PAPERRADAR_DATA", Path(__file__).parent / "data")
     ).expanduser()
-    rows = {}
+    sources = {}
+    config = folder / "subscriptions.yaml"
+    if config.exists():
+        for item in yaml.safe_load(config.read_text()):
+            sub = Subscription.model_validate(item)
+            if sub.id in sources:
+                raise ValueError(f"重复订阅 {sub.id}")
+            sources[sub.id] = sub
+    sources.update(lib.subscriptions)
+    venues = {}
     for file in sorted(folder.glob("*.yml")):
         entries = yaml.safe_load(file.read_text())
         if not isinstance(entries, list):
             raise ValueError(f"{file} 应包含 YAML 列表")
         for entry in entries:
             v = Venue.model_validate(entry)
-            for t in v.tracks:
-                if t.id in rows:
-                    raise ValueError(f"重复 ID {t.id}")
-                rows[t.id] = Row(venue=v, track=t, personal=state.get(t.id, {}))
-    if not rows:
+            key = v.tracks[0].id
+            if key in venues:
+                raise ValueError(f"重复 ID {key}")
+            venues[key] = v
+    venues.update(lib.venues)
+    seen = set()
+    for key, v in venues.items():
+        if key != v.tracks[0].id:
+            raise ValueError(f"项目 ID 不一致 {key}")
+        if v.subscription and config.exists() and v.subscription not in sources:
+            raise ValueError(f"未知订阅 {v.subscription}")
+        for t in v.tracks:
+            if t.id in seen:
+                raise ValueError(f"重复 ID {t.id}")
+            seen.add(t.id)
+    if not venues:
         raise ValueError(f"未找到数据 {folder}")
-    return rows
+    return sources, venues
+
+
+def load():
+    state = read_state()
+    _, venues = catalog(library())
+    return {
+        t.id: Row(venue=v, track=t, personal=state.get(t.id, {}))
+        for v in venues.values()
+        for t in v.tracks
+    }
 
 
 def select(

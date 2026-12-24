@@ -1,6 +1,8 @@
 - title: "IEEE ISIT 2027"
   kind: conference
   tags: [information-theory, mc]
+  subscription: isit
+  edition: 2027
   source: https://2027.ieee-isit.org/
   checked: 2026-12-24
   notes: "意大利索伦托，6 月 27 日至 7 月 2 日。原清单重点目标，正文 5 页 + 参考文献 1 页（页数待复核）。"
@@ -17,6 +19,8 @@
 - title: "MolCom 2027"
   kind: workshop
   tags: [mc, iobnt]
+  subscription: molcom
+  edition: 2027
   source: https://molecularcommunications.org/call-for-papers-abstracts-and-letters/
   checked: 2026-12-24
   notes: "西班牙巴塞罗那，4 月 14–16 日。"
@@ -36,6 +40,8 @@
 - title: "IEEE ICC 2027"
   kind: workshop
   tags: [wireless, communications]
+  subscription: icc
+  edition: 2027
   source: https://icc2027.ieee-icc.org/authors/call-workshop-papers
   checked: 2026-12-24
   notes: "华盛顿，5 月 30 日至 6 月 3 日。仅跟踪 Workshop，原清单主会 2026-10-30 已过。"
@@ -48,6 +54,8 @@
 - title: "EAI BICT 2027"
   kind: conference
   tags: [mc, nano, bio-inspired]
+  subscription: bict
+  edition: 2027
   source: https://bionetics.eai-conferences.org/2027/call-for-papers/
   checked: 2026-12-24
   notes: "上海，7 月 6–7 日。仿生信息技术、分子与纳米通信。"
@@ -60,6 +68,8 @@
 - title: "IEEE-NANO 2027"
   kind: conference
   tags: [nano, mc, iobnt]
+  subscription: nano
+  edition: 2027
   source: https://2027.ieeenano.org/submission/
   checked: 2026-12-24
   notes: "意大利墨西拿，6 月 30 日至 7 月 2 日。关注纳米与分子通信。"
@@ -77,6 +87,8 @@
 - title: "ACM NanoCom 2027"
   kind: conference
   tags: [mc, nano]
+  subscription: nanocom
+  edition: 2027
   source: https://nanocom.acm.org/nanocom2027/cfp.php
   checked: 2026-12-24
   notes: "德国埃尔朗根，9 月 28–30 日。HotCRP 投稿。"
@@ -93,6 +105,8 @@
 - title: "IEEE GLOBECOM 2027"
   kind: conference
   tags: [communications, wireless]
+  subscription: globecom
+  edition: 2027
   source: https://www.comsoc.org/conferences-events/ieee-global-communications-conference-2027
   checked: 2026-12-24
   notes: "ComSoc 列为悉尼 12 月 12–16 日，原清单阿布扎比 12 月 6–10 日不符。未核实投稿日期。"
@@ -105,6 +119,8 @@
 - title: "WCSP 2027"
   kind: conference
   tags: [wireless, signal-processing]
+  subscription: wcsp
+  edition: 2027
   source: http://www.ic-wcsp.org/
   checked: 2026-12-24
   notes: "官网仍显示 2026 届，未查到 2027 CFP。"

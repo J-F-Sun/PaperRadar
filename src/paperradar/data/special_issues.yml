@@ -1,6 +1,7 @@
 - title: "T-MBMC · Agentic AI for Autonomous Bio-Cyber Interfaces in Molecular Communications and IoBNT"
   kind: si
   tags: [mc, ai, iobnt]
+  subscription: tmbmc
   source: https://www.comsoc.org/publications/journals/ieee-tmbmc/cfp/agentic-ai-autonomous-bio-cyber-interfaces-molecular-communications-and-iobnt
   checked: 2026-12-24
   notes: "预计 2027 Q4 出版。"
@@ -13,6 +14,7 @@
 - title: "T-MBMC · Bridging Biology and Engineering in IoBNT: Experimental Platforms, Simulation, and Data Generation for Intelligent and Biocontrol Systems"
   kind: si
   tags: [mc, iobnt, simulation, peas]
+  subscription: tmbmc
   source: https://www.comsoc.org/publications/journals/ieee-tmbmc/cfp/bridging-biology-and-engineering-iobnt-experimental-platforms-simulation-and-data-generation-intelligent-and-biocontrol-systems
   checked: 2026-12-24
   notes: "仿真工具、数据生成与 PEAS 数值求解器。预计 2027 Q4 出版。"
@@ -25,6 +27,7 @@
 - title: "T-MBMC · Molecular Communications in Complex Diffusive Environments: Anomalous Transport, Confined Geometries, and Bio-Inspired Applications"
   kind: si
   tags: [mc, diffusion, pinn]
+  subscription: tmbmc
   source: https://www.comsoc.org/publications/journals/ieee-tmbmc/cfp/molecular-communications-complex-diffusive-environments-anomalous-transport-confined-geometries-and-bio-inspired-applications
   checked: 2026-12-24
   notes: "反常输运、受限几何、仿生应用，适合 PINN 扩散建模。预计 2028 Q1 出版。"
@@ -37,6 +40,7 @@
 - title: "T-MBMC · Molecular Communication-Enabled Medical Devices: From Molecular Signals to Sensing and Actuation"
   kind: si
   tags: [mc, medical]
+  subscription: tmbmc
   source: https://www.comsoc.org/publications/journals/ieee-tmbmc/cfp/molecular-communication-enabled-medical-devices-molecular-signals-sensing-and-actuation
   checked: 2026-12-24
   notes: "分子信号、传感与执行，预计 2027 年 7 月出版。"
@@ -49,6 +53,7 @@
 - title: "T-MBMC · Physical AI for Autonomous Bio-Cyber Gateways in Molecular and Multi-Scale Communications for IoBNT"
   kind: si
   tags: [mc, ai, iobnt]
+  subscription: tmbmc
   source: https://www.comsoc.org/publications/journals/ieee-tmbmc/cfp/physical-ai-autonomous-bio-cyber-gateways-molecular-and-multi-scale-communications-iobnt
   checked: 2026-12-24
   notes: "物理 AI 与自主网关，预计 2027 Q4 出版。"
