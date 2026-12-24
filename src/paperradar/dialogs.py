@@ -8,7 +8,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, Select, Static
 
 from .core import catalog, library
-from .fetch import Page, fetch
+from .fetch import Page, event_hint, fetch
 from .subscriptions import add, parse_dates, review, toggle, update
 
 MODES = {
@@ -40,6 +40,7 @@ class Dialog(ModalScreen):
 
 
 class Add(Dialog):
+    AUTO_FOCUS = "#url"
     BINDINGS = [("ctrl+s", "save", "确认保存")]
 
     def action_save(self):
@@ -148,7 +149,7 @@ class Add(Dialog):
         if not url:
             return
         self.page = None
-        self.info("正在读取网页…")
+        self.info("正在读取网页，超时将自动重试一次…")
         for key in ("name", "year", "dates"):
             self.field(key).value = ""
         save = self.query_one("#save", Button)
@@ -156,8 +157,17 @@ class Add(Dialog):
         try:
             page = await asyncio.to_thread(fetch, url)
         except ValueError as exc:
-            if self.is_mounted:
-                self.info(str(exc).splitlines()[0] + " · 可手动填写")
+            if self.is_mounted and self.value("url") == url:
+                message = str(exc).splitlines()[0]
+                if hint := event_hint(url):
+                    self.field("name").value, self.field("year").value = hint
+                    self.query_one(Select).value = "annual"
+                    message += (
+                        " · 仅按网址推测名称和年份，可留空日期保存，稍后在订阅中检查"
+                    )
+                else:
+                    message += " · 可手动填写"
+                self.info(message)
             return
         finally:
             save.disabled = False

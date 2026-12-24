@@ -244,7 +244,13 @@ class Radar(App):
             self.starred = False
             self.kind_index = 0
             self.action_clear()
-            self.notify("已保存订阅 " + key)
+            added = [r for r in self.rows.values() if r.venue.subscription == key]
+            now = datetime.now().astimezone()
+            if added and all(r.left(now) == "已过" for r in added):
+                self.history = True
+                self.notify("订阅已保存，本届已截止，已显示历史记录")
+            else:
+                self.notify("已保存订阅 " + key)
         self.rebuild()
         if isinstance(key, str):
             for i, row in enumerate(self.visible_rows):

@@ -179,3 +179,55 @@ def test_manual_and_cancel(monkeypatch):
             assert len(load()) == 19
 
     asyncio.run(scenario())
+
+
+def test_comsoc_retry(monkeypatch):
+    import httpx
+
+    from paperradar import fetch
+
+    calls = []
+
+    def slow(url, connect_timeout):
+        calls.append(connect_timeout)
+        if len(calls) == 1:
+            raise httpx.ConnectTimeout("timed out")
+        return parse(
+            url,
+            b"<title>IEEE WCNC 2027</title><div>Call for Technical Papers Deadline</div><div>15 September 2026</div>",
+        )
+
+    monkeypatch.setattr(fetch, "_download", slow)
+    page = fetch.fetch(
+        "https://www.comsoc.org/conferences-events/ieee-wireless-communications-and-networking-conference-2027"
+    )
+    assert calls == [25, 30]
+    assert page.dates == {"Regular": date(2026, 9, 15)}
+    assert page.year == 2027
+
+
+def test_event_fallback_and_history(monkeypatch):
+    def offline(url):
+        raise ValueError("连接超时")
+
+    monkeypatch.setattr(dialogs, "fetch", offline)
+
+    async def scenario():
+        ui = Radar(load())
+        async with ui.run_test(size=(100, 34)) as pilot:
+            await pilot.press("a")
+            assert ui.focused.id == "url"
+            ui.screen.field(
+                "url"
+            ).value = "https://www.comsoc.org/conferences-events/ieee-wireless-communications-and-networking-conference-2027"
+            await pilot.press("enter")
+            await ui.workers.wait_for_complete()
+            assert ui.screen.field("name").value.startswith("IEEE Wireless")
+            assert ui.screen.field("year").value == "2027"
+            assert not ui.screen.field("dates").value
+            ui.screen.field("dates").value = "2020-01-01"
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            assert ui.history and ui.current().venue.title.startswith("IEEE Wireless")
+
+    asyncio.run(scenario())

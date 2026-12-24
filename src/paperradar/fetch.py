@@ -177,10 +177,10 @@ def public_url(url):
     return str(u)
 
 
-def fetch(url):
+def _download(url, connect_timeout):
     try:
         with httpx.Client(
-            timeout=httpx.Timeout(35, connect=8),
+            timeout=httpx.Timeout(35, connect=connect_timeout),
             trust_env=False,
             headers={"User-Agent": "PaperRadar/0.2 (personal CFP tracker)"},
         ) as client:
@@ -198,5 +198,36 @@ def fetch(url):
                             raise ValueError("页面超过 6 MB")
                     return parse(url, bytes(body))
         raise ValueError("重定向过多")
+    except httpx.TimeoutException:
+        raise
     except Exception as exc:
         raise ValueError(f"读取失败 {exc}") from exc
+
+
+def fetch(url):
+    for attempt, timeout in enumerate((25, 30)):
+        try:
+            return _download(url, timeout)
+        except (httpx.ConnectTimeout, httpx.ReadTimeout) as exc:
+            if attempt:
+                stage = "连接" if isinstance(exc, httpx.ConnectTimeout) else "下载"
+                raise ValueError(f"读取失败：{stage}超时，已重试一次") from exc
+        except httpx.TimeoutException as exc:
+            raise ValueError("读取失败：请求超时") from exc
+
+
+def event_hint(url):
+    """Only prefill the event name and edition from a ComSoc event slug."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.hostname not in ("www.comsoc.org", "comsoc.org"):
+        return None
+    match = re.fullmatch(
+        r"/conferences-events/([a-zA-Z0-9-]+)-(20[0-9]{2})/?", parts.path
+    )
+    if not match:
+        return None
+    title = match[1].replace("-", " ").title().replace("Ieee ", "IEEE ")
+    return f"{title} {match[2]}", match[2]
