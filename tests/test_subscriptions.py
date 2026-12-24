@@ -115,16 +115,21 @@ def test_add_tui(monkeypatch):
         async with ui.run_test(size=(104, 36)) as pilot:
             await pilot.press("a")
             ui.screen.query_one("#url", Input).value = "https://conf.example.org/2028"
-            await pilot.click("#fetch")
-            await ui.workers.wait_for_complete()
-            await pilot.pause()
+            await pilot.wait_for_scheduled_animations()
+            assert await pilot.click("#fetch")
+            # The button message can arrive after an empty worker list is observed.
+            async with asyncio.timeout(5):
+                while ui.screen.page is None:
+                    await pilot.pause()
             assert ui.screen.query_one("#name", Input).value == "TestConf 2028"
-            await pilot.click("#save")
+            await pilot.wait_for_scheduled_animations()
+            assert await pilot.click("#save")
             await pilot.pause()
             assert len(load()) == 20
             await pilot.press("u")
             assert len(ui.screen.keys) == 12
-            await pilot.click("#pause")
+            await pilot.wait_for_scheduled_animations()
+            assert await pilot.click("#pause")
             assert library().paused
             await pilot.press("escape", "i")
             assert ui.screen.inbox
