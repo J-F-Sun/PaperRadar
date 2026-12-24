@@ -1,0 +1,24 @@
+- title: "JMLR"
+  kind: journal
+  tags: [pinn, ml]
+  source: https://jmlr.org/author-info.html
+  checked: 2026-12-24
+  notes: "作者指南提供常规投稿入口，未列固定截止日。"
+  tracks:
+    - id: jmlr
+      name: Regular
+      verification: rolling
+      hint: "原个人目标为 2027 年 8 月前完成内容准备。"
+
+- title: "IEEE JSAC 2027"
+  kind: watchlist
+  tags: [mc, iobnt, communications]
+  source: https://www.comsoc.org/publications/journals/ieee-jsac/cfp
+  checked: 2026-12-24
+  notes: "持续检查 ComSoc 专刊列表，本次未确认直接匹配 MC / IoBNT 的新专刊。"
+  tracks:
+    - id: jsac-2027
+      name: Special Issues
+      verification: pending
+      hint: "等待匹配主题。"
+

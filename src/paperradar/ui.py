@@ -1,0 +1,235 @@
+import webbrowser
+from datetime import datetime
+from typing import get_args
+
+from rich.table import Table
+from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import Button, Footer, Header, Input, OptionList, Select, Static
+
+from .core import Kind, Status, save, select
+
+
+class Editor(ModalScreen):
+    BINDINGS = [("escape", "dismiss", "取消")]
+
+    def __init__(self, row):
+        super().__init__()
+        self.row = row
+
+    def compose(self):
+        p = self.row.personal
+        with VerticalScroll(id="dialog"):
+            yield Static("个人投稿计划  /  " + self.row.track.id)
+            yield Select(
+                [(s, s) for s in get_args(Status)],
+                value=p.status,
+                allow_blank=False,
+                id="status",
+            )
+            yield Input(
+                value=str(p.goal or ""),
+                placeholder="个人目标日期 YYYY-MM-DD，留空清除",
+                id="goal",
+            )
+            yield Input(value=p.note, placeholder="个人备注", id="note")
+            yield Button("保存", variant="primary")
+            yield Static("Esc 取消", id="error", markup=False)
+
+    def on_button_pressed(self):
+        try:
+            p = save(
+                self.row.track.id,
+                status=self.query_one(Select).value,
+                goal=self.query_one("#goal", Input).value or None,
+                note=self.query_one("#note", Input).value,
+            )
+        except (ValueError, OSError) as exc:
+            self.query_one("#error", Static).update(str(exc))
+            return
+        self.dismiss(p)
+
+
+class Radar(App):
+    TITLE = "PaperRadar"
+    CSS = """
+    Screen {background: #0e1726;}
+    Header, Footer {background: #142740;}
+    #summary {height: 2; padding: 0 1; color: #63e8d3; text-style: bold;}
+    #query {height: 3;}
+    #main {height: 1fr;}
+    #items {width: 55%; border: round #355779; background: #101d30;}
+    #items:focus {border: round #63e8d3;}
+    #items > .option-list--option-highlighted {background: #204667; color: white;}
+    #right {width: 45%; border: round #355779; padding: 0 1;}
+    #detail {height: auto;}
+    .compact #main {layout: vertical;}
+    .compact #items, .compact #right {width: 100%; height: 1fr;}
+    Editor {align: center middle; background: #060b15 65%;}
+    #dialog {width: 90%; max-width: 65; height: 19; border: round #63e8d3; padding: 1 2; background: #142740;}
+    #error {color: #ffbb80;}
+    """
+    BINDINGS = [
+        ("slash", "search", "搜索"),
+        ("f", "filter", "类型"),
+        ("s", "star", "收藏"),
+        ("b", "bookmarks", "只看收藏"),
+        ("h", "all", "历史"),
+        ("e", "edit", "编辑"),
+        ("o", "open", "官网"),
+        ("q", "quit", "退出"),
+        ("escape", "clear", "清除"),
+        ("j", "down", "下移"),
+        ("k", "up", "上移"),
+    ]
+
+    def __init__(self, rows):
+        super().__init__()
+        self.rows = rows
+        self.visible_rows = []
+        self.kinds = [None, *get_args(Kind)]
+        self.kind_index = 0
+        self.starred = False
+        self.history = False
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=True)
+        yield Static(id="summary")
+        yield Input(
+            placeholder="/ 搜索标题、标签或备注  ·  Enter 返回列表  ·  Esc 清除",
+            id="query",
+        )
+        with Horizontal(id="main"):
+            yield OptionList(id="items")
+            with VerticalScroll(id="right"):
+                yield Static(id="detail", markup=False)
+        yield Footer()
+
+    def on_resize(self, event):
+        self.screen_stack[0].set_class(event.size.width < 85, "compact")
+
+    def on_mount(self):
+        self.items = self.query_one(OptionList)
+        self.items.focus()
+        self.rebuild()
+        self.set_interval(30, self.tick)
+
+    def tick(self):
+        if len(self.screen_stack) == 1:
+            self.rebuild()
+
+    def current(self):
+        i = self.items.highlighted
+        return (
+            self.visible_rows[i]
+            if i is not None and i < len(self.visible_rows)
+            else None
+        )
+
+    def rebuild(self):
+        old = self.current()
+        now = datetime.now().astimezone()
+        kind = self.kinds[self.kind_index]
+        self.visible_rows = select(
+            self.rows,
+            now,
+            self.query_one("#query", Input).value,
+            kind,
+            starred=self.starred,
+            all_items=self.history,
+        )
+        title = f"{kind or '全部类型'}  /  {len(self.visible_rows)} 项   {'★ 已收藏' if self.starred else ''}   {'含历史' if self.history else '进行中'}"
+        self.query_one("#summary", Static).update(title)
+        self.items.clear_options()
+        options = []
+        for r in self.visible_rows:
+            t, p = r.track, r.personal
+            entry = Table.grid(expand=True)
+            entry.add_column(width=2)
+            entry.add_column(ratio=1)
+            label = Text(r.venue.title, style="bold")
+            label.append("\n" + str(r.day() or "—") + "  ", "#99b7d6")
+            n = (r.day() - now.date()).days if r.day() else 999
+            label.append(
+                r.left(now),
+                "#ff8779" if n <= 7 else "#ffce77" if n <= 30 else "#63e8d3",
+            )
+            label.append(
+                "  " + t.name + (" ⚠" if t.verification == "conflict" else ""), "dim"
+            )
+            entry.add_row("★" if p.starred else "", label)
+            options.append(entry)
+        self.items.add_options(options)
+        if options:
+            self.items.highlighted = (
+                self.visible_rows.index(old) if old in self.visible_rows else 0
+            )
+        self.details()
+
+    def details(self):
+        r = self.current()
+        self.query_one("#detail", Static).update(
+            r.details(datetime.now().astimezone())
+            if r
+            else "没有匹配项，Esc 清除搜索。"
+        )
+
+    def on_option_list_option_highlighted(self):
+        self.details()
+        self.query_one("#right").scroll_home(animate=False)
+
+    def on_input_changed(self):
+        self.rebuild()
+
+    def on_input_submitted(self):
+        self.items.focus()
+
+    def action_search(self):
+        self.query_one(Input).focus()
+
+    def action_clear(self):
+        self.query_one(Input).value = ""
+        self.items.focus()
+
+    def action_down(self):
+        self.items.action_cursor_down()
+
+    def action_up(self):
+        self.items.action_cursor_up()
+
+    def action_filter(self):
+        self.kind_index = (self.kind_index + 1) % len(self.kinds)
+        self.rebuild()
+
+    def action_bookmarks(self):
+        self.starred = not self.starred
+        self.rebuild()
+
+    def action_all(self):
+        self.history = not self.history
+        self.rebuild()
+
+    def action_star(self):
+        if r := self.current():
+            try:
+                r.personal = save(r.track.id, starred=not r.personal.starred)
+            except (OSError, ValueError) as e:
+                self.notify(str(e), severity="error")
+                return
+            self.rebuild()
+
+    def action_edit(self):
+        if r := self.current():
+
+            def update(p):
+                if p:
+                    r.personal = p
+                    self.rebuild()
+
+            self.push_screen(Editor(r), update)
+
+    def action_open(self):
+        if r := self.current():
+            webbrowser.open(str(r.venue.source))

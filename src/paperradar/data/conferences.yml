@@ -1,0 +1,116 @@
+- title: "IEEE ISIT 2027"
+  kind: conference
+  tags: [information-theory, mc]
+  source: https://2027.ieee-isit.org/
+  checked: 2026-12-24
+  notes: "意大利索伦托，6 月 27 日至 7 月 2 日。原清单重点目标，正文 5 页 + 参考文献 1 页（页数待复核）。"
+  tracks:
+    - id: isit-2027
+      name: Regular
+      verification: extended
+      deadline: 2027-01-15
+      previous: 2027-01-10
+      clock: "23:59"
+      zone: AoE
+      hint: "官网 12 月 22 日宣布延期。"
+
+- title: "MolCom 2027"
+  kind: workshop
+  tags: [mc, iobnt]
+  source: https://molecularcommunications.org/call-for-papers-abstracts-and-letters/
+  checked: 2026-12-24
+  notes: "西班牙巴塞罗那，4 月 14–16 日。"
+  tracks:
+    - id: molcom-letter-2027
+      name: Letter
+      verification: extended
+      deadline: 2027-01-15
+      previous: 2026-12-18
+      hint: "5 页，IEEE Author Portal，T-MBMC 专刊。"
+    - id: molcom-abstract-2027
+      name: Abstract
+      verification: confirmed
+      deadline: 2027-01-15
+      hint: "2 页，CMT3。"
+
+- title: "IEEE ICC 2027"
+  kind: workshop
+  tags: [wireless, communications]
+  source: https://icc2027.ieee-icc.org/authors/call-workshop-papers
+  checked: 2026-12-24
+  notes: "华盛顿，5 月 30 日至 6 月 3 日。仅跟踪 Workshop，原清单主会 2026-10-30 已过。"
+  tracks:
+    - id: icc-2027
+      name: Workshop Papers
+      verification: confirmed
+      deadline: 2027-01-17
+
+- title: "EAI BICT 2027"
+  kind: conference
+  tags: [mc, nano, bio-inspired]
+  source: https://bionetics.eai-conferences.org/2027/call-for-papers/
+  checked: 2026-12-24
+  notes: "上海，7 月 6–7 日。仿生信息技术、分子与纳米通信。"
+  tracks:
+    - id: bict-2027
+      name: Full Paper
+      verification: confirmed
+      deadline: 2027-01-28
+
+- title: "IEEE-NANO 2027"
+  kind: conference
+  tags: [nano, mc, iobnt]
+  source: https://2027.ieeenano.org/submission/
+  checked: 2026-12-24
+  notes: "意大利墨西拿，6 月 30 日至 7 月 2 日。关注纳米与分子通信。"
+  tracks:
+    - id: nano-paper-2027
+      name: Full Paper
+      verification: conflict
+      deadline: 2027-02-20
+      hint: "官网汇总页与 CFP 均列 2 月 20 日，原清单及 https://2027.ieeenano.org/paper-submission/ 曾列 3 月 5 日，按较早日期准备，需复核。"
+    - id: nano-abstract-2027
+      name: Short Abstract
+      verification: confirmed
+      deadline: 2027-04-01
+
+- title: "ACM NanoCom 2027"
+  kind: conference
+  tags: [mc, nano]
+  source: https://nanocom.acm.org/nanocom2027/cfp.php
+  checked: 2026-12-24
+  notes: "德国埃尔朗根，9 月 28–30 日。HotCRP 投稿。"
+  tracks:
+    - id: nanocom-regular-2027
+      name: Regular
+      verification: confirmed
+      deadline: 2027-03-31
+    - id: nanocom-wip-2027
+      name: WiP
+      verification: confirmed
+      deadline: 2027-04-10
+
+- title: "IEEE GLOBECOM 2027"
+  kind: conference
+  tags: [communications, wireless]
+  source: https://www.comsoc.org/conferences-events/ieee-global-communications-conference-2027
+  checked: 2026-12-24
+  notes: "ComSoc 列为悉尼 12 月 12–16 日，原清单阿布扎比 12 月 6–10 日不符。未核实投稿日期。"
+  tracks:
+    - id: globecom-2027
+      name: Regular
+      verification: estimated
+      hint: "预计 2027 年 4–5 月，仅参考往年。"
+
+- title: "WCSP 2027"
+  kind: conference
+  tags: [wireless, signal-processing]
+  source: http://www.ic-wcsp.org/
+  checked: 2026-12-24
+  notes: "官网仍显示 2026 届，未查到 2027 CFP。"
+  tracks:
+    - id: wcsp-2027
+      name: Regular
+      verification: estimated
+      hint: "原清单参考 2026 年 8 月 25 日，估计 2027 年 8 月下旬。"
+
