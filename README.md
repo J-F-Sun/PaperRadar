@@ -4,6 +4,23 @@
 
 ## 开始使用
 
+### 独立程序（无需 Python 或 uv）
+
+在 GitHub 仓库的 **Releases** 中选择对应的压缩包，解压后在该目录的终端运行。首次发布前，可从 **Actions → PaperRadar binaries** 成功运行的 Artifacts 中下载，先解开 GitHub 提供的外层 ZIP。
+
+| 平台 | 压缩包 | 解压后启动 |
+|---|---|---|
+| Windows x64 | `paperradar-windows-x64.zip` | `.\paperradar-windows-x64.exe` |
+| macOS Apple Silicon | `paperradar-macos-arm64.tar.gz` | `./paperradar-macos-arm64` |
+| macOS Intel | `paperradar-macos-x64.tar.gz` | `./paperradar-macos-x64` |
+| Linux x64（glibc，基于 Ubuntu 22.04 构建） | `paperradar-linux-x64.tar.gz` | `./paperradar-linux-x64` |
+
+Windows 可双击解压后的 EXE，macOS 和 Linux 可用 `tar -xzf 压缩包文件名` 解压。程序未做开发者身份签名或 Apple 公证，系统可能提示未知发布者。请确认下载来源，并用 Release 中的 `SHA256SUMS` 核对压缩包。
+
+独立程序不带参数直接打开 TUI，按 `q` 退出。只想手动联网时加 `tui --manual`。下面的 CLI 示例可把 `uv run radar` 换成表中的启动命令，例如 `.\paperradar-windows-x64.exe list --all`。程序内置默认 YAML，个人订阅、收藏和备注保存在用户主目录，升级时替换可执行文件即可。
+
+### 从源码运行
+
 在项目目录用 uv 运行，Python 需要 3.12 或更高版本。
 
 ```sh
@@ -27,11 +44,11 @@ uv run radar tui
 
 ## 平台兼容性
 
-以下验证使用 Python 3.12 和 v0.4.2 的锁定依赖。Windows、macOS、Linux 使用相同的 uv 命令。
+以下为 v0.4.2 的本地验证记录。其他平台的独立程序验证结果以对应的 Actions 运行记录为准。
 
 | 平台 | 验证范围 |
 |---|---|
-| macOS Apple Silicon | 60 项测试通过，独立虚拟环境安装 wheel 后验证了 CLI、内置数据和 TUI 弹窗 |
+| macOS Apple Silicon | 60 项测试通过，独立可执行文件已验证 CLI、内置数据和 TUI 弹窗 |
 | Windows x64 | 二进制依赖安装预演通过，包含时区数据库，未在 Windows 实机运行 |
 | Linux x86_64、ARM64（glibc） | 二进制依赖安装预演通过，未在 Linux 实机运行 |
 | macOS Intel | 二进制依赖安装预演通过，未在 Intel Mac 实机运行 |
@@ -154,7 +171,7 @@ TUI 列表中按 `?` 查看完整快捷键，按 Esc 或 ? 返回。按 `H` 回�
 
 ## 维护数据
 
-[原始清单](list2027.md) 保留不变。编辑 [会议](src/paperradar/data/conferences.yml)、[专刊](src/paperradar/data/special_issues.yml) 或 [关注项](src/paperradar/data/watch.yml)，保存后运行 `uv run radar check` 并重启 TUI。也可通过 `PAPERRADAR_DATA` 指向另一份包含 .yml 文件的目录。
+原清单已迁移到 YAML，可用 `git show 430cfcc:list2027.md` 查看历史版本。源码用户可编辑 [会议](src/paperradar/data/conferences.yml)、[专刊](src/paperradar/data/special_issues.yml) 或 [关注项](src/paperradar/data/watch.yml)，保存后运行 `uv run radar check` 并重启 TUI。也可通过 `PAPERRADAR_DATA` 指向另一份包含 .yml 文件的目录。
 
 每项包含标题、类型、研究标签、来源、查阅日期、备注与 tracks。每个 track 的 id 全局唯一，关联个人状态。confirmed 表示已核实日期，extended 需附 previous，conflict 需附说明且采用较早的工作日期。estimated、pending、rolling 仅用 hint 记录预计时间或关注原因，不填 deadline。仅在确认截止时刻与时区后一起填写 clock 和 zone（AoE 或 IANA 名称）。
 
@@ -180,10 +197,22 @@ TUI 列表中按 `?` 查看完整快捷键，按 Esc 或 ? 返回。按 `H` 回�
 | [WCSP](http://www.ic-wcsp.org/) | 官网仍为 2026 届，2027 年 8 月下旬仅为估计 |
 | [JSAC](https://www.comsoc.org/publications/journals/ieee-jsac/cfp) | 关注专刊列表，尚未确认直接匹配的主题 |
 
+## 构建和发布
+
+[独立程序工作流](.github/workflows/bundle.yml) 在推送到 `main`、推送 `v*` 标签或手动触发时，分别在四种原生环境中构建。每个任务都在临时目录用独立程序检查版本、数据、时区和 TUI 订阅弹窗，通过后上传压缩包。
+
+只有推送版本标签且全部构建成功时才创建 GitHub Release，附带四个压缩包和 SHA-256 校验文件。发布前确保版本号与标签一致，例如版本 `0.4.2` 对应标签 `v0.4.2`。仓库需允许发布任务使用 `contents: write`。
+
+在本机复现当前平台的构建，输出位于 `dist/`。
+
+```sh
+uv run --locked --no-default-groups --group bundle python scripts/bundle.py
+```
+
 ## 开发验证
 
 ```sh
 uv run pytest -q
-uv run ruff check src tests
+uv run ruff check src tests scripts
 uv build --wheel
 ```
