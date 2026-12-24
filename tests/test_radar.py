@@ -89,7 +89,7 @@ def test_cli():
 
 def test_tui():
     async def scenario():
-        ui = Radar(load())
+        ui = Radar(load(), assisted=False)
         async with ui.run_test(size=(110, 32)) as pilot:
             await pilot.press("h")
             assert ui.history
@@ -136,7 +136,7 @@ def test_duplicate_id(tmp_path, monkeypatch):
 def test_wrapped_title_alignment():
     async def scenario():
         row = load()["tmbmc-agentic-2027"]
-        ui = Radar({row.track.id: row})
+        ui = Radar({row.track.id: row}, assisted=False)
         ui.history = True
         async with ui.run_test(size=(110, 32)) as pilot:
             for width, marker in [(110, "  "), (78, "★ ")]:
@@ -174,7 +174,7 @@ def test_alias_scope_and_search():
 
 def test_alias_editor():
     async def scenario():
-        ui = Radar(load())
+        ui = Radar(load(), assisted=False)
         async with ui.run_test(size=(80, 24)) as pilot:
             await pilot.press("h", "/", "i", "s", "i", "t", "enter", "e")
             assert ui.focused.id == "alias"

@@ -231,3 +231,23 @@ def event_hint(url):
         return None
     title = match[1].replace("-", " ").title().replace("Ieee ", "IEEE ")
     return f"{title} {match[2]}", match[2]
+
+
+async def network_call(function, *args):
+    """Only run read-only network work here. Closing the TUI must not wait for HTTP."""
+    import asyncio
+    from concurrent.futures import Future
+    from threading import Thread
+
+    result = Future()
+
+    def run():
+        if not result.set_running_or_notify_cancel():
+            return
+        try:
+            result.set_result(function(*args))
+        except Exception as exc:
+            result.set_exception(exc)
+
+    Thread(target=run, daemon=True).start()
+    return await asyncio.wrap_future(result)

@@ -176,7 +176,7 @@ def state_path():
 
 def read_state():
     path = state_path()
-    state = json.loads(path.read_text()) if path.exists() else {}
+    state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if not isinstance(state, dict):
         raise ValueError(f"个人状态必须为对象 {path}")
     for key, value in state.items():
@@ -202,7 +202,9 @@ def save(key, *, venue: Venue | None = None, alias: str | None = None, **changes
     state[key] = p.model_dump(mode="json")
     path = state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+    with NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     Path(f.name).replace(path)
     return p
@@ -222,6 +224,8 @@ class Library(Model):
     inbox: dict[str, Candidate] = {}
     dismissed: dict[str, str] = {}
     checks: dict[str, str] = {}
+    attempts: dict[str, dict[str, datetime]] = {}
+    failures: dict[str, dict[str, str]] = {}
     fingerprints: dict[str, str] = {}
 
 
@@ -241,7 +245,9 @@ def store_library(lib):
     catalog(lib)
     path = library_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+    with NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as f:
         f.write(lib.model_dump_json(indent=2))
     Path(f.name).replace(path)
 
@@ -253,7 +259,7 @@ def catalog(lib):
     sources = {}
     config = folder / "subscriptions.yaml"
     if config.exists():
-        for item in yaml.safe_load(config.read_text()):
+        for item in yaml.safe_load(config.read_text(encoding="utf-8")):
             sub = Subscription.model_validate(item)
             if sub.id in sources:
                 raise ValueError(f"重复订阅 {sub.id}")
@@ -261,7 +267,7 @@ def catalog(lib):
     sources.update(lib.subscriptions)
     venues = {}
     for file in sorted(folder.glob("*.yml")):
-        entries = yaml.safe_load(file.read_text())
+        entries = yaml.safe_load(file.read_text(encoding="utf-8"))
         if not isinstance(entries, list):
             raise ValueError(f"{file} 应包含 YAML 列表")
         for entry in entries:

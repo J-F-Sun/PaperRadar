@@ -1,4 +1,3 @@
-import asyncio
 import webbrowser
 
 from rich.text import Text
@@ -8,8 +7,8 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, Select, Static
 
 from .core import catalog, library, read_state
-from .fetch import Page, event_hint, fetch
-from .subscriptions import add, parse_dates, review, toggle, update
+from .fetch import Page, event_hint, fetch, network_call
+from .subscriptions import add, parse_dates, review, toggle
 
 MODES = {
     "annual": "年度会议 / Workshop",
@@ -155,7 +154,7 @@ class Add(Dialog):
         save = self.query_one("#save", Button)
         save.disabled = True
         try:
-            page = await asyncio.to_thread(fetch, url)
+            page = await network_call(fetch, url)
         except ValueError as exc:
             if self.is_mounted and self.value("url") == url:
                 message = str(exc).splitlines()[0]
@@ -217,15 +216,22 @@ class Manager(Dialog):
 
     def on_mount(self):
         self.refresh_list()
+        if self.app.syncing:
+            self.info(self.app.progress())
 
-    def refresh_list(self):
+    def refresh_list(self, *, focus=True):
+        previous = self.current()
         self.lib = library()
         self.sources, _ = catalog(self.lib)
         aliases = read_state().get("_aliases", {})
         data = self.lib.inbox if self.inbox else self.sources
         self.keys = list(data)
         options = self.query_one(OptionList)
-        selected = options.highlighted or 0
+        selected = (
+            self.keys.index(previous)
+            if previous in self.keys
+            else (options.highlighted or 0)
+        )
         options.clear_options()
         for key, item in data.items():
             label = (
@@ -236,7 +242,8 @@ class Manager(Dialog):
             options.add_option(Text(label))
         if data:
             options.highlighted = min(selected, len(data) - 1)
-        options.focus()
+        if focus:
+            options.focus()
         self.preview()
 
     def current(self):
@@ -281,32 +288,12 @@ class Manager(Dialog):
                     )
                 )
             elif action in ("all", "one"):
-                self.sync_sources(key if action == "one" else None)
+                self.app.start_sync(force=True, key=key if action == "one" else None)
             else:
                 if action == "pause":
                     toggle(key)
                 else:
-                    review(key, action == "approve")
+                    review(key, action == "approve", expected=self.lib.inbox[key])
                 self.refresh_list()
         except (OSError, ValueError) as exc:
             self.info(str(exc))
-
-    @work(exclusive=True)
-    async def sync_sources(self, key):
-        self.info("正在检查，请稍候…")
-        buttons = list(self.query(Button))
-        for button in buttons:
-            button.disabled = True
-        try:
-            await asyncio.to_thread(update, key)
-            if self.is_mounted:
-                self.refresh_list()
-                self.info(
-                    f"已检查，待审核 {len(self.lib.inbox)} 条。查看每项结果，Esc 返回后按 i 审核。"
-                )
-        except (OSError, ValueError) as exc:
-            if self.is_mounted:
-                self.info(str(exc))
-        finally:
-            for button in buttons:
-                button.disabled = False

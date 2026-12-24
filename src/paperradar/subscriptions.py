@@ -3,7 +3,7 @@
 import hashlib
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from .core import Candidate, Subscription, Track, Venue, catalog, library, store_library
@@ -162,12 +162,14 @@ def discover(lib, sub, page, venues):
         known.add(norm(url))
 
 
-def review(key, approve):
+def review(key, approve, *, expected=None):
     lib = library()
     _, venues = catalog(lib)
     if key not in lib.inbox:
         raise ValueError("候选已失效")
     c = lib.inbox.pop(key)
+    if expected is not None and expected != c:
+        raise ValueError("候选内容已更新，请重新核对")
     if approve:
         if c.base is None and any(
             v.subscription == c.venue.subscription
@@ -245,10 +247,60 @@ def compare(lib, v, page):
         lib.inbox.pop(key)
 
 
-def scan(lib, sub, venues):
+def interval(days):
+    if days < -7:
+        return None
+    if days < 0:
+        return timedelta(days=1)
+    if days <= 7:
+        return timedelta(hours=6)
+    if days <= 30:
+        return timedelta(days=1)
+    if days <= 90:
+        return timedelta(days=3)
+    return timedelta(days=7)
+
+
+def plan(lib, sub, venues, now, force=False):
+    """Schedule each edition independently of discovery for the series."""
+    periods = {}
+    if sub.mode == "annual":
+        periods["next"] = timedelta(days=7)
+    if sub.mode == "journal":
+        periods["journal"] = timedelta(days=7)
+    if sub.mode == "feed":
+        periods["feed"] = timedelta(days=1)
+    for key, v in venues.items():
+        if v.subscription != sub.id or v.kind in ("journal", "watchlist"):
+            continue
+        delays = []
+        for t in v.tracks:
+            stamp = t.instant()
+            day = stamp.astimezone(now.tzinfo).date() if stamp else t.deadline
+            if day:
+                delay = interval((day - now.date()).days)
+                if delay:
+                    delays.append(delay)
+            elif not v.edition or v.edition >= now.year:
+                delays.append(timedelta(days=1))
+        if delays or force:
+            periods["item:" + key] = min(delays, default=timedelta(days=1))
+    due = set()
+    for slot, delay in periods.items():
+        last = lib.attempts.get(sub.id, {}).get(slot)
+        if slot in lib.failures.get(sub.id, {}):
+            delay = min(delay, timedelta(hours=1))
+        if force or last is None or now < last or now - last >= delay:
+            due.add(slot)
+    return due
+
+
+def scan(lib, sub, venues, slots):
     items = [v for v in venues.values() if v.subscription == sub.id]
-    errors = []
+    errors = {}
+    slot = ""
     cache = {}
+    failed_urls = {}
 
     def get(url):
         url = str(url)
@@ -256,8 +308,10 @@ def scan(lib, sub, venues):
             try:
                 cache[url] = fetch(url)
             except ValueError as e:
-                errors.append(f"{url} {str(e).splitlines()[0]}")
+                failed_urls[url] = f"{url} {str(e).splitlines()[0]}"
                 cache[url] = None
+        if url in failed_urls:
+            errors[slot] = failed_urls[url]
         return cache[url]
 
     if sub.mode == "annual":
@@ -266,7 +320,8 @@ def scan(lib, sub, venues):
         last = max(items, key=lambda v: v.edition)
         # Check current deadlines independently of the next year's availability.
         for v in items:
-            if v.edition < date.today().year:
+            slot = "item:" + v.tracks[0].id
+            if slot not in slots:
                 continue
             url = str(sub.url) if v is items[0] else str(v.source)
             page = get(url)
@@ -275,71 +330,76 @@ def scan(lib, sub, venues):
                 or (not page.year and str(v.edition) in page.text)
             ):
                 compare(lib, v, page)
-        target = max(last.edition + 1, date.today().year)
-        url = str(sub.url).replace(str(items[0].edition), str(target))
-        page = get(url)
-        if page and page.year != target:
-            link = next(
-                (
-                    u
-                    for title, u in page.links
-                    if str(target) in title
-                    and urlsplit(u).hostname == urlsplit(url).hostname
-                ),
-                None,
-            )
-            if link:
-                page = get(link)
-        if (
-            page
-            and not page.year
-            and str(target) in page.text
-            and any(d.year == target for d in page.dates.values())
-        ):
-            page = page.model_copy(update={"year": target})
-        if (
-            page
-            and page.year == target
-            and str(target) in (page.title + " " + page.text)
-        ):
-            title = re.sub(str(last.edition), str(target), last.title)
-            if str(target) not in title:
-                title += f" {target}"
-            page = page.model_copy(update={"title": title})
-            page.dates = {
-                k: d for k, d in page.dates.items() if d.year in (target - 1, target)
-            }
+        slot = "next"
+        if slot in slots:
+            target = max(last.edition + 1, date.today().year)
+            url = str(sub.url).replace(str(items[0].edition), str(target))
+            page = get(url)
+            if page and page.year != target:
+                link = next(
+                    (
+                        u
+                        for title, u in page.links
+                        if str(target) in title
+                        and urlsplit(u).hostname == urlsplit(url).hostname
+                    ),
+                    None,
+                )
+                if link:
+                    page = get(link)
             if (
-                len(last.tracks) == 1
-                and category(last.tracks[0].name) == "Workshop"
-                and set(page.dates) == {"Regular"}
+                page
+                and not page.year
+                and str(target) in page.text
+                and any(d.year == target for d in page.dates.values())
             ):
-                page.dates = {"Workshop": page.dates["Regular"]}
-            new = project(sub, page, last.kind, target, last.tags)
-            if not page.dates:
-                new.tracks = [
-                    Track(
-                        id=slug(t.name, f"{page.url}|{target}|{t.name}"),
-                        name=t.name,
-                        verification="pending",
-                    )
-                    for t in last.tracks
-                ]
-            # Keep a single proposal even when a provisional CFP gains new tracks.
-            for key, c in list(lib.inbox.items()):
+                page = page.model_copy(update={"year": target})
+            if (
+                page
+                and page.year == target
+                and str(target) in (page.title + " " + page.text)
+            ):
+                title = re.sub(str(last.edition), str(target), last.title)
+                if str(target) not in title:
+                    title += f" {target}"
+                page = page.model_copy(update={"title": title})
+                page.dates = {
+                    k: d
+                    for k, d in page.dates.items()
+                    if d.year in (target - 1, target)
+                }
                 if (
-                    c.base is None
-                    and c.venue.subscription == sub.id
-                    and c.venue.edition == target
+                    len(last.tracks) == 1
+                    and category(last.tracks[0].name) == "Workshop"
+                    and set(page.dates) == {"Regular"}
                 ):
-                    del lib.inbox[key]
-            propose(
-                lib,
-                new,
-                f"新一届 {target}",
-                "\n".join(page.evidence.values()) or "未提取到截稿日期",
-            )
+                    page.dates = {"Workshop": page.dates["Regular"]}
+                new = project(sub, page, last.kind, target, last.tags)
+                if not page.dates:
+                    new.tracks = [
+                        Track(
+                            id=slug(t.name, f"{page.url}|{target}|{t.name}"),
+                            name=t.name,
+                            verification="pending",
+                        )
+                        for t in last.tracks
+                    ]
+                # Keep a single proposal even when a provisional CFP gains new tracks.
+                for key, c in list(lib.inbox.items()):
+                    if (
+                        c.base is None
+                        and c.venue.subscription == sub.id
+                        and c.venue.edition == target
+                    ):
+                        del lib.inbox[key]
+                propose(
+                    lib,
+                    new,
+                    f"新一届 {target}",
+                    "\n".join(page.evidence.values()) or "未提取到截稿日期",
+                )
     elif sub.mode == "journal":
+        slot = "journal"
         if page := get(sub.url):
             current = digest(page.text)
             if lib.fingerprints.get(sub.id, current) != current:
@@ -354,11 +414,14 @@ def scan(lib, sub, venues):
             lib.fingerprints[sub.id] = current
     else:
         listed = {}
+        slot = "feed"
         if sub.mode == "feed" and (page := get(sub.url)):
-            discover(lib, sub, page, venues)
+            if "feed" in slots:
+                discover(lib, sub, page, venues)
             listed = {norm(url): day for url, day in page.issue_dates.items()}
         for v in items:
-            if v.kind != "si":
+            slot = "item:" + v.tracks[0].id
+            if v.kind != "si" or slot not in slots:
                 continue
             if day := listed.get(norm(v.source)):
                 compare(
@@ -374,41 +437,75 @@ def scan(lib, sub, venues):
                 )
             elif page := get(v.source):
                 compare(lib, v, page)
-    lib.checks[sub.id] = f"{date.today()} " + (
-        " | ".join(errors) if errors else "检查完成"
-    )
+    return errors
 
 
-def update(key=None):
+def jobs(key=None, force=False):
     lib = library()
     sources, venues = catalog(lib)
     if key and key not in sources:
         raise ValueError("未知订阅")
     if key in lib.paused:
         raise ValueError("订阅已暂停")
-    targets = [
-        s
-        for s in sources.values()
-        if s.id not in lib.paused and (not key or s.id == key)
-    ]
+    now = datetime.now().astimezone()
+    tasks = []
+    for sub in sources.values():
+        if sub.id in lib.paused or (key and key != sub.id):
+            continue
+        if slots := plan(lib, sub, venues, now, force):
+            tasks.append((lib, sub, venues, slots))
+    return tasks
 
-    # Limit simultaneous requests. Merge independently scanned subscriptions serially.
-    def worker(sub):
-        copy = lib.model_copy(deep=True)
-        scan(copy, sub, venues)
-        return sub.id, copy
 
-    with ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(worker, targets))
-    if library() != lib:
-        raise ValueError("检查期间订阅发生变更，请重试")
-    for sid, result in results:
-        lib.checks[sid] = result.checks[sid]
-        if sid in result.fingerprints:
-            lib.fingerprints[sid] = result.fingerprints[sid]
-        lib.inbox = {k: c for k, c in lib.inbox.items() if c.venue.subscription != sid}
-        lib.inbox.update(
-            {k: c for k, c in result.inbox.items() if c.venue.subscription == sid}
-        )
+def inspect_source(task):
+    base, sub, venues, slots = task
+    copy = base.model_copy(deep=True)
+    try:
+        errors = scan(copy, sub, venues, slots)
+    except (ValueError, OSError) as exc:
+        copy = base
+        errors = {slot: str(exc) for slot in slots}
+    return copy, errors
+
+
+def pending(lib, sid):
+    return {k: c for k, c in lib.inbox.items() if c.venue.subscription == sid}
+
+
+def apply_result(task, result):
+    """Merge on the UI thread. Never overwrite decisions made during a fetch."""
+    base, sub, _, slots = task
+    sid = sub.id
+    scanned, errors = result
+    lib = library()
+    if (
+        sid in lib.paused
+        or pending(lib, sid) != pending(base, sid)
+        or lib.attempts.get(sid) != base.attempts.get(sid)
+    ):
+        return "订阅或审核状态已变更，跳过本次结果"
+    now = datetime.now().astimezone()
+    failures = lib.failures.setdefault(sid, {})
+    for slot in slots:
+        lib.attempts.setdefault(sid, {})[slot] = now
+        failures.pop(slot, None)
+    failures.update(errors)
+    lib.checks[sid] = f"{now:%Y-%m-%d %H:%M} " + (
+        " | ".join(dict.fromkeys(failures.values())) or "检查完成"
+    )
+    if sid in scanned.fingerprints:
+        lib.fingerprints[sid] = scanned.fingerprints[sid]
+    for k in pending(lib, sid):
+        lib.inbox.pop(k)
+    lib.inbox.update(pending(scanned, sid))
     store_library(lib)
-    return {s.id: lib.checks[s.id] for s in targets}
+    return lib.checks[sid]
+
+
+def update(key=None):
+    tasks = jobs(key, force=True)
+    with ThreadPoolExecutor(4) as pool:
+        return {
+            task[1].id: apply_result(task, result)
+            for task, result in zip(tasks, pool.map(inspect_source, tasks), strict=True)
+        }

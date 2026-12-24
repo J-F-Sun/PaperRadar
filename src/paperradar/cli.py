@@ -182,11 +182,11 @@ def check():
 
 
 @app.command()
-def tui():
+def tui(manual: bool = typer.Option(False, "--manual", help="仅在主动刷新时联网")):
     """打开交互式工作台。"""
     from .ui import Radar
 
-    Radar(data()).run()
+    Radar(data(), assisted=not manual).run()
 
 
 @app.command()
@@ -242,27 +242,3 @@ def approve(key: str, reject: bool = False):
     except (ValueError, OSError) as e:
         raise typer.BadParameter(str(e)) from e
     typer.echo("已忽略" if reject else "已接受")
-
-
-@app.command()
-def schedule(hour: int = typer.Option(9, min=0, max=23)):
-    """生成 macOS 每日检查用的 launchd 配置，输出到 stdout，不进行安装。"""
-    import os
-    import plistlib
-    import sys
-    from pathlib import Path
-
-    executable = Path(sys.executable).parent / "radar"
-    if not executable.exists():
-        raise typer.BadParameter("找不到当前环境的 radar 可执行文件")
-    config = {
-        "Label": "local.paperradar.update",
-        "ProgramArguments": [str(executable), "update"],
-        "StartCalendarInterval": {"Hour": hour, "Minute": 0},
-        "EnvironmentVariables": {
-            key: str(Path(os.environ[key]).expanduser().absolute())
-            for key in ("PAPERRADAR_DATA", "PAPERRADAR_STATE")
-            if key in os.environ
-        },
-    }
-    typer.echo(plistlib.dumps(config).decode(), nl=False)

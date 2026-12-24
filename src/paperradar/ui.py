@@ -1,16 +1,20 @@
+import asyncio
 import webbrowser
 from datetime import datetime
 from typing import get_args
 
 from rich.table import Table
 from rich.text import Text
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Header, Input, OptionList, Select, Static
 
-from .core import Kind, Status, load, save, select
+from .core import Kind, Status, library, load, save, select
 from .dialogs import Add, Manager
+from .fetch import network_call
+from .subscriptions import apply_result, inspect_source, jobs
 
 
 class Editor(ModalScreen):
@@ -76,7 +80,8 @@ class Radar(App):
     CSS = """
     Screen {background: #0e1726;}
     Header, Footer {background: #142740;}
-    #summary {height: 2; padding: 0 1; color: #63e8d3; text-style: bold;}
+    #sync {height: 1; padding: 0 1; background: #142740; color: #bcd2ea;}
+    #summary {height: 1; padding: 0 1; color: #63e8d3; text-style: bold;}
     #query {height: 3;}
     #main {height: 1fr;}
     #items {width: 55%; border: round #355779; background: #101d30;}
@@ -94,6 +99,7 @@ class Radar(App):
     BINDINGS = [
         ("slash", "search", "搜索"),
         ("f", "filter", "类型"),
+        ("r", "refresh_sources", "刷新"),
         ("a", "add", "添加"),
         ("u", "subscriptions", "订阅"),
         ("i", "inbox", "审核"),
@@ -108,8 +114,12 @@ class Radar(App):
         ("k", "up", "上移"),
     ]
 
-    def __init__(self, rows):
+    def __init__(self, rows, *, assisted=True):
         super().__init__()
+        self.assisted = assisted
+        self.syncing = False
+        self.reminded = set()
+        self.finished = self.total = 0
         self.rows = rows
         self.visible_rows = []
         self.kinds = [None, *get_args(Kind)]
@@ -120,6 +130,7 @@ class Radar(App):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         yield Static(id="summary")
+        yield Static(id="sync", markup=False)
         yield Input(
             placeholder="/ 搜索标题、标签或备注  ·  Enter 返回列表  ·  Esc 清除",
             id="query",
@@ -137,7 +148,119 @@ class Radar(App):
         self.items = self.query_one(OptionList)
         self.items.focus()
         self.rebuild()
+        self.bar = self.query_one("#sync", Static)
+        self.show_status()
         self.set_interval(30, self.tick)
+        if self.assisted:
+            self.call_after_refresh(self.remind)
+            self.call_after_refresh(self.start_sync)
+            self.set_interval(300, self.start_sync)
+            self.set_interval(300, self.remind)
+
+    def remind(self):
+        now = datetime.now().astimezone()
+        upcoming = select(self.rows, now, days=7)
+        fresh = [r for r in upcoming if (r.track.id, r.day()) not in self.reminded]
+        if fresh:
+            self.reminded.update((r.track.id, r.day()) for r in fresh)
+            first = fresh[0]
+            self.notify(
+                f"{first.display_title} · {first.track.name}\n{first.day()}  {first.left(now)}",
+                title=f"7 天内截稿 · {len(fresh)} 项",
+                timeout=5,
+            )
+
+    def progress(self):
+        return f"检查中 {self.finished}/{self.total}"
+
+    def show_status(self):
+        lib = library()
+        latest = max(
+            (stamp for dates in lib.attempts.values() for stamp in dates.values()),
+            default=None,
+        )
+        mode = "Assisted" if self.assisted else "手动"
+        when = latest.astimezone().strftime("%m-%d %H:%M") if latest else "未检查"
+        status = self.progress() if self.syncing else f"上次检查 {when}"
+        errors = sum(
+            bool(v) for sid, v in lib.failures.items() if sid not in lib.paused
+        )
+        line = Text(
+            mode + "  ·  " + status + "  ·  ", no_wrap=True, overflow="ellipsis"
+        )
+        line.append(f"i 待审核 {len(lib.inbox)}", "#ffce77" if lib.inbox else "")
+        line.append(f"  ·  u 异常 {errors}", "#ff8779" if errors else "")
+        self.bar.update(line)
+
+    def action_refresh_sources(self):
+        self.start_sync(force=True)
+
+    def start_sync(self, force=False, key=None):
+        if self.syncing:
+            if force:
+                self.notify("检查正在进行，请勿重复刷新")
+            return
+        try:
+            tasks = jobs(key, force)
+        except (ValueError, OSError) as exc:
+            self.notify(str(exc), severity="error")
+            return
+        if not tasks:
+            self.show_status()
+            if force:
+                self.notify("没有启用的订阅")
+            return
+        self.finished = 0
+        self.total = len(tasks)
+        self.syncing = True
+        self.show_status()
+        self.check_sources(tasks)
+
+    @work
+    async def check_sources(self, tasks):
+        limit = asyncio.Semaphore(4)
+        before = library().inbox
+
+        async def check(task):
+            async with limit:
+                if task[1].id in library().paused:
+                    return
+                result = await network_call(inspect_source, task)
+                apply_result(task, result)
+
+        async def run(task):
+            try:
+                await check(task)
+            except Exception as exc:
+                self.notify(f"{task[1].name} 检查失败：{exc}", severity="error")
+            self.finished += 1
+            self.show_status()
+            if isinstance(self.screen, Manager):
+                self.screen.info(self.progress())
+                if not self.screen.inbox:
+                    self.screen.refresh_list(focus=False)
+
+        try:
+            await asyncio.gather(*(run(task) for task in tasks))
+        finally:
+            self.syncing = False
+        self.show_status()
+        lib = library()
+        message = f"已检查 {self.total} 个订阅，待审核 {len(lib.inbox)} 条"
+        if isinstance(self.screen, Manager):
+            self.screen.refresh_list(focus=False)
+            self.screen.info(message)
+        changed = [c for k, c in lib.inbox.items() if before.get(k) != c]
+        if changed:
+            candidate = next(
+                (c for c in changed if c.reason == "截稿日期变更"), changed[0]
+            )
+            summary = candidate.reason + " · " + candidate.venue.title
+            if candidate.reason == "截稿日期变更":
+                summary += "\n" + candidate.evidence.splitlines()[0]
+            self.notify(summary, title=f"{len(changed)} 项变动 · 按 i 审核", timeout=7)
+        else:
+            self.notify(message + " · 按 i 查看变更" if lib.inbox else message)
 
     def tick(self):
         if len(self.screen_stack) == 1:
@@ -263,6 +386,7 @@ class Radar(App):
 
     def reload_library(self, key=None):
         self.rows = load()
+        self.show_status()
         if isinstance(key, str):
             self.starred = False
             self.kind_index = 0

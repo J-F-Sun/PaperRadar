@@ -99,7 +99,7 @@ def test_add_tui(monkeypatch):
     monkeypatch.setattr(dialogs, "fetch", example)
 
     async def scenario():
-        ui = Radar(load())
+        ui = Radar(load(), assisted=False)
         async with ui.run_test(size=(104, 36)) as pilot:
             await pilot.press("a")
             ui.screen.query_one("#url", Input).value = "https://conf.example.org/2028"
@@ -173,7 +173,7 @@ def test_manual_and_cancel(monkeypatch):
     monkeypatch.setattr(dialogs, "fetch", offline)
 
     async def scenario():
-        ui = Radar(load())
+        ui = Radar(load(), assisted=False)
         async with ui.run_test(size=(80, 24)) as pilot:
             await pilot.press("a", "escape")
             assert not library().subscriptions
@@ -222,7 +222,7 @@ def test_event_fallback_and_history(monkeypatch):
     monkeypatch.setattr(dialogs, "fetch", offline)
 
     async def scenario():
-        ui = Radar(load())
+        ui = Radar(load(), assisted=False)
         async with ui.run_test(size=(100, 34)) as pilot:
             await pilot.press("a")
             assert ui.focused.id == "url"
