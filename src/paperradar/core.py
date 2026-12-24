@@ -86,6 +86,8 @@ class Venue(Model):
     title: str
     kind: Kind
     tags: list[str]
+    event_end: date | None = None
+    fallback_urls: list[HttpUrl] = []
     source: HttpUrl
     checked: date
     notes: str
@@ -217,7 +219,21 @@ class Candidate(Model):
     base: Venue | None = None
 
 
+class Report(Model):
+    status: Literal["正常", "等待发布", "访问受限", "网络异常", "解析异常"]
+    detail: str = ""
+    url: str = ""
+    fallback: bool = False
+
+    @property
+    def failed(self):
+        return self.status not in ("正常", "等待发布")
+
+
 class Library(Model):
+    reports: dict[str, dict[str, Report]] = {}
+    successes: dict[str, dict[str, datetime]] = {}
+
     subscriptions: dict[str, Subscription] = {}
     venues: dict[str, Venue] = {}
     paused: set[str] = set()
@@ -276,7 +292,21 @@ def catalog(lib):
             if key in venues:
                 raise ValueError(f"重复 ID {key}")
             venues[key] = v
-    venues.update(lib.venues)
+    # Older local overrides contain no event metadata. Keep their reviewed dates.
+    for key, local in lib.venues.items():
+        default = venues.get(key)
+        if (
+            default
+            and local.subscription == default.subscription
+            and local.edition == default.edition
+        ):
+            local = local.model_copy(
+                update={
+                    "event_end": local.event_end or default.event_end,
+                    "fallback_urls": local.fallback_urls or default.fallback_urls,
+                }
+            )
+        venues[key] = local
     seen = set()
     for key, v in venues.items():
         if key != v.tracks[0].id:

@@ -15,6 +15,7 @@ from textual.widgets import Button, Footer, Header, Input, OptionList, Select, S
 from .core import Status, library, load, save, select
 from .dialogs import Add, Manager
 from .fetch import network_call
+from .health import summary
 from .subscriptions import apply_result, inspect_source, jobs
 
 
@@ -250,7 +251,13 @@ class Radar(App):
         when = latest.astimezone().strftime("%m-%d %H:%M") if latest else "未检查"
         status = self.progress() if self.syncing else f"上次检查 {when}"
         errors = sum(
-            bool(v) for sid, v in lib.failures.items() if sid not in lib.paused
+            summary(
+                lib,
+                sid,
+                [r.venue for r in self.rows.values() if r.venue.subscription == sid],
+            )[1]
+            for sid in lib.failures
+            if sid not in lib.paused
         )
         line = Text(
             mode + "  ·  " + status + "  ·  ", no_wrap=True, overflow="ellipsis"

@@ -195,10 +195,17 @@ def subscriptions():
     from .core import catalog, library, read_state
 
     lib = library()
+    from .health import describe
+
     aliases = read_state().get("_aliases", {})
-    for key, s in catalog(lib)[0].items():
+
+    sources, venues = catalog(lib)
+    for key, s in sources.items():
+        details = describe(
+            lib, s, [v for v in venues.values() if v.subscription == key]
+        )
         typer.echo(
-            f"{key}  {'暂停' if key in lib.paused else '追踪'}  {s.mode}  {aliases.get('series:' + key, s.name)}\n  {s.url}\n  {lib.checks.get(key, '尚未检查')}"
+            f"{key}  {'暂停' if key in lib.paused else '追踪'}  {s.mode}  {aliases.get('series:' + key, s.name)}\n  {details}"
         )
 
 

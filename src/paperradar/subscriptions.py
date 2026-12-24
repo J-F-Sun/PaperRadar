@@ -6,8 +6,18 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
-from .core import Candidate, Subscription, Track, Venue, catalog, library, store_library
+from .core import (
+    Candidate,
+    Report,
+    Subscription,
+    Track,
+    Venue,
+    catalog,
+    library,
+    store_library,
+)
 from .fetch import Page, category, fetch
+from .health import failure, fmt, next_delay, reports
 
 
 def norm(url):
@@ -65,7 +75,16 @@ def project(sub, page, kind, year, tags):
     )
 
 
-def add(page, mode, year=None, tags=None, keywords=None):
+def add(
+    page,
+    mode,
+    year=None,
+    tags=None,
+    keywords=None,
+    *,
+    fallback_urls=None,
+    event_end=None,
+):
     lib = library()
     sources, venues = catalog(lib)
     from pydantic import HttpUrl
@@ -107,6 +126,15 @@ def add(page, mode, year=None, tags=None, keywords=None):
         "annual": "workshop" if workshop else "conference",
     }[mode]
     v = project(sub, page, kind, year if mode == "annual" else None, tags or [])
+    v = Venue.model_validate(
+        {**v.model_dump(), "fallback_urls": fallback_urls or [], "event_end": event_end}
+    )
+    if v.event_end and v.event_end.year != year:
+        raise ValueError("会议结束日须与届次年份一致")
+    if any(
+        u.username or u.password or u.port not in (80, 443) for u in v.fallback_urls
+    ):
+        raise ValueError("请使用不含凭据的标准备用网址")
     lib.venues[v.tracks[0].id] = v
     if mode == "feed":
         discover(lib, sub, page, {**venues, **lib.venues})
@@ -181,7 +209,16 @@ def review(key, approve, *, expected=None):
             for v in venues.values()
         ):
             raise ValueError("该项目已存在")
-        if venues.get(key) != c.base:
+        current = venues.get(key)
+        if c.base and current:
+            # Metadata added on upgrade does not invalidate an existing proposal.
+            metadata = {
+                "event_end": current.event_end,
+                "fallback_urls": current.fallback_urls,
+            }
+            c.base = c.base.model_copy(update=metadata)
+            c.venue = c.venue.model_copy(update=metadata)
+        if current != c.base:
             raise ValueError("原项目已变更，请重新检查")
         lib.venues[key] = c.venue
         lib.dismissed.pop(key, None)
@@ -199,19 +236,12 @@ def toggle(key):
     return key not in lib.paused
 
 
-def compare(lib, v, page):
+def compare(lib, v, page, *, fallback=False):
     updated = v.model_copy(deep=True)
     changes = []
     matched = set()
     for t in updated.tracks:
-        label = t.name if t.name in page.dates else category(t.name)
-        if (
-            label not in page.dates
-            and len(v.tracks) == 1
-            and len(page.dates) == 1
-            and "Regular" in page.dates
-        ):
-            label = "Regular"
+        label = track_label(t, v, page)
         matched.add(label)
         day = page.dates.get(label)
         if not day or day == t.deadline:
@@ -245,8 +275,11 @@ def compare(lib, v, page):
     key = v.tracks[0].id
     if changes:
         updated.checked = date.today()
-        propose(lib, updated, "截稿日期变更", "\n".join(changes), v)
-    elif page.dates and key in lib.inbox and lib.inbox[key].base == v:
+        evidence = "\n".join(changes)
+        if fallback:
+            evidence += f"\n备用来源 · {page.url}"
+        propose(lib, updated, "截稿日期变更", evidence, v)
+    elif not fallback and page.dates and key in lib.inbox and lib.inbox[key].base == v:
         lib.inbox.pop(key)
 
 
@@ -268,7 +301,13 @@ def plan(lib, sub, venues, now, force=False):
     """Schedule each edition independently of discovery for the series."""
     periods = {}
     if sub.mode == "annual":
-        periods["next"] = timedelta(days=7)
+        last = max(
+            (v for v in venues.values() if v.subscription == sub.id),
+            key=lambda v: v.edition,
+            default=None,
+        )
+        if last and (delay := next_delay(last, now)):
+            periods["next"] = delay
     if sub.mode == "journal":
         periods["journal"] = timedelta(days=7)
     if sub.mode == "feed":
@@ -291,31 +330,94 @@ def plan(lib, sub, venues, now, force=False):
     due = set()
     for slot, delay in periods.items():
         last = lib.attempts.get(sub.id, {}).get(slot)
-        if slot in lib.failures.get(sub.id, {}):
+        if slot != "next" and slot in lib.failures.get(sub.id, {}):
+            if slot not in lib.reports.get(sub.id, {}):
+                last = None
             delay = min(delay, timedelta(hours=1))
         if force or last is None or now < last or now - last >= delay:
             due.add(slot)
     return due
 
 
+def track_label(t, v, page):
+    name = t.name if t.name in page.dates else category(t.name)
+    if len(v.tracks) == 1 and len(page.dates) == 1 and "Regular" in page.dates:
+        name = "Regular"
+    return name
+
+
+def stale_dates(v, page):
+    return any(
+        t.deadline
+        and (day := page.dates.get(track_label(t, v, page)))
+        and day < t.deadline
+        for t in v.tracks
+    )
+
+
+def invalid_dates(v, page):
+    if v.edition and (
+        page.year != v.edition if page.year else str(v.edition) not in page.text
+    ):
+        return "未确认对应届次"
+    for t in v.tracks:
+        day = page.dates.get(track_label(t, v, page))
+        if (
+            not day
+            or (v.edition and day.year not in (v.edition - 1, v.edition))
+            or (v.kind == "si" and t.deadline and abs((day - t.deadline).days) > 365)
+        ):
+            return f"未提取到 {t.name} 投稿日期"
+    return ""
+
+
 def scan(lib, sub, venues, slots):
     items = [v for v in venues.values() if v.subscription == sub.id]
-    errors = {}
-    slot = ""
+    outcomes = {}
     cache = {}
-    failed_urls = {}
 
-    def get(url):
+    def get(url, slot):
         url = str(url)
         if url not in cache:
             try:
                 cache[url] = fetch(url)
-            except ValueError as e:
-                failed_urls[url] = f"{url} {str(e).splitlines()[0]}"
-                cache[url] = None
-        if url in failed_urls:
-            errors[slot] = failed_urls[url]
-        return cache[url]
+            except (ValueError, OSError) as exc:
+                cache[url] = exc
+        page = cache[url]
+        if isinstance(page, Exception):
+            outcomes[slot] = failure(
+                (str(page) or type(page).__name__).splitlines()[0], slot, url
+            )
+            return None
+        outcomes[slot] = Report(status="正常", url=page.url)
+        return page
+
+    def check_dates(v, primary, slot):
+        problems = []
+        urls = dict.fromkeys(str(url) for url in [primary, v.source, *v.fallback_urls])
+        for index, url in enumerate(urls):
+            page = get(url, slot)
+            report = outcomes[slot]
+            if page:
+                reason = invalid_dates(v, page)
+                if reason:
+                    report.status = (
+                        "等待发布"
+                        if not any(t.deadline for t in v.tracks)
+                        else "解析异常"
+                    )
+                    report.detail = reason
+                elif index and stale_dates(v, page):
+                    report.status = "解析异常"
+                    report.detail = "备用日期早于已确认日期，保留原记录，请核对"
+                else:
+                    report.fallback = bool(index)
+                    report.detail = "；".join(problems)
+                    compare(lib, v, page, fallback=bool(index))
+                    return
+            problems.append(f"{url} · {report.status} · {report.detail}")
+        report.detail = "；".join(problems)
+        report.url = ""
 
     if sub.mode == "annual":
         if not items or any(v.edition is None for v in items):
@@ -327,17 +429,12 @@ def scan(lib, sub, venues, slots):
             if slot not in slots:
                 continue
             url = str(sub.url) if v is items[0] else str(v.source)
-            page = get(url)
-            if page and (
-                page.year == v.edition
-                or (not page.year and str(v.edition) in page.text)
-            ):
-                compare(lib, v, page)
+            check_dates(v, url, slot)
         slot = "next"
         if slot in slots:
             target = max(last.edition + 1, date.today().year)
             url = str(sub.url).replace(str(items[0].edition), str(target))
-            page = get(url)
+            page = get(url, slot)
             if page and page.year != target:
                 link = next(
                     (
@@ -349,7 +446,7 @@ def scan(lib, sub, venues, slots):
                     None,
                 )
                 if link:
-                    page = get(link)
+                    page = get(link, slot)
             if (
                 page
                 and not page.year
@@ -401,9 +498,18 @@ def scan(lib, sub, venues, slots):
                     f"新一届 {target}",
                     "\n".join(page.evidence.values()) or "未提取到截稿日期",
                 )
+            elif page:
+                outcomes[slot] = Report(
+                    status="等待发布", detail="未发现已确认的下一届页面", url=page.url
+                )
     elif sub.mode == "journal":
         slot = "journal"
-        if page := get(sub.url):
+        if page := get(sub.url, slot):
+            if not page.text.strip():
+                outcomes[slot] = Report(
+                    status="解析异常", url=page.url, detail="投稿指南为空"
+                )
+                return outcomes
             current = digest(page.text)
             if lib.fingerprints.get(sub.id, current) != current:
                 v = items[0]
@@ -418,7 +524,11 @@ def scan(lib, sub, venues, slots):
     else:
         listed = {}
         slot = "feed"
-        if sub.mode == "feed" and (page := get(sub.url)):
+        if sub.mode == "feed" and (page := get(sub.url, slot)):
+            if not page.links and not page.issue_dates:
+                outcomes[slot] = Report(
+                    status="解析异常", detail="未提取到专刊链接", url=page.url
+                )
             if "feed" in slots:
                 discover(lib, sub, page, venues)
             listed = {norm(url): day for url, day in page.issue_dates.items()}
@@ -427,6 +537,7 @@ def scan(lib, sub, venues, slots):
             if v.kind != "si" or slot not in slots:
                 continue
             if day := listed.get(norm(v.source)):
+                outcomes[slot] = Report(status="正常", url=str(sub.url))
                 compare(
                     lib,
                     v,
@@ -438,9 +549,9 @@ def scan(lib, sub, venues, slots):
                         evidence={"Regular": f"{sub.url} · {day}"},
                     ),
                 )
-            elif page := get(v.source):
-                compare(lib, v, page)
-    return errors
+            else:
+                check_dates(v, v.source, slot)
+    return {k: r for k, r in outcomes.items() if k in slots}
 
 
 def jobs(key=None, force=False):
@@ -464,11 +575,11 @@ def inspect_source(task):
     base, sub, venues, slots = task
     copy = base.model_copy(deep=True)
     try:
-        errors = scan(copy, sub, venues, slots)
+        outcomes = scan(copy, sub, venues, slots)
     except (ValueError, OSError) as exc:
         copy = base
-        errors = {slot: str(exc) for slot in slots}
-    return copy, errors
+        outcomes = {slot: Report(status="解析异常", detail=str(exc)) for slot in slots}
+    return copy, outcomes
 
 
 def pending(lib, sid):
@@ -479,7 +590,7 @@ def apply_result(task, result):
     """Merge on the UI thread. Never overwrite decisions made during a fetch."""
     base, sub, _, slots = task
     sid = sub.id
-    scanned, errors = result
+    scanned, outcomes = result
     lib = library()
     if (
         sid in lib.paused
@@ -488,13 +599,21 @@ def apply_result(task, result):
     ):
         return "订阅或审核状态已变更，跳过本次结果"
     now = datetime.now().astimezone()
-    failures = lib.failures.setdefault(sid, {})
-    for slot in slots:
+    states = reports(lib, sid)
+    for slot, outcome in outcomes.items():
         lib.attempts.setdefault(sid, {})[slot] = now
-        failures.pop(slot, None)
-    failures.update(errors)
-    lib.checks[sid] = f"{now:%Y-%m-%d %H:%M} " + (
-        " | ".join(dict.fromkeys(failures.values())) or "检查完成"
+        states[slot] = outcome
+        if outcome.status == "正常":
+            lib.successes.setdefault(sid, {})[slot] = now
+    lib.reports[sid] = states
+    lib.failures[sid] = {slot: r.detail for slot, r in states.items() if r.failed}
+    lib.checks[sid] = (
+        fmt(now)
+        + " "
+        + " | ".join(
+            f"{slot} {r.status} {'备用来源 ' if r.fallback else ''}{r.url} {r.detail}"
+            for slot, r in outcomes.items()
+        )
     )
     if sid in scanned.fingerprints:
         lib.fingerprints[sid] = scanned.fingerprints[sid]

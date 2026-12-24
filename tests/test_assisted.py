@@ -48,8 +48,9 @@ def test_independent_schedules():
     stamp = now - timedelta(hours=7)
     lib.attempts["icc"] = {"next": stamp, "item:icc-2027": stamp}
     assert subs.plan(lib, sub, venues, now) == {"item:icc-2027"}
-    assert subs.plan(lib, sub, venues, now + timedelta(days=14)) == {"next"}
-    assert subs.plan(lib, sub, venues, now, True) == {"next", "item:icc-2027"}
+    assert not subs.plan(lib, sub, venues, now + timedelta(days=14))
+    assert subs.plan(lib, sub, venues, now + timedelta(days=30)) == {"next"}
+    assert subs.plan(lib, sub, venues, now, True) == {"item:icc-2027"}
     assert subs.jobs("icc", True)
     assert len(subs.jobs(force=True)) == 1
 
@@ -85,7 +86,7 @@ def test_assisted_and_review(monkeypatch):
         async with ui.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             await ui.workers.wait_for_complete()
-            assert len(calls) == 2
+            assert len(calls) == 1
             assert "待审核 1" in str(ui.bar.content)
             assert load()["icc-2027"].track.deadline == date(2027, 1, 17)
             await pilot.press("i")
@@ -97,10 +98,10 @@ def test_assisted_and_review(monkeypatch):
         async with ui.run_test() as pilot:
             await pilot.pause()
             await ui.workers.wait_for_complete()
-            assert len(calls) == 2
+            assert len(calls) == 1
             await pilot.press("r")
             await ui.workers.wait_for_complete()
-            assert len(calls) == 4
+            assert len(calls) == 2
 
     asyncio.run(scenario())
 

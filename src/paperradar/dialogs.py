@@ -8,6 +8,7 @@ from textual.widgets import Button, Input, OptionList, Select, Static
 
 from .core import catalog, library, read_state
 from .fetch import Page, event_hint, fetch, network_call
+from .health import describe, summary
 from .subscriptions import add, parse_dates, review, toggle
 
 MODES = {
@@ -51,6 +52,8 @@ class Add(Dialog):
         self.field("year").display = event.value in ("annual", "workshop")
         self.field("dates").display = event.value in ("annual", "workshop", "single")
         self.query_one("#date_help").display = self.field("dates").display
+        self.field("fallback").display = self.field("dates").display
+        self.field("event_end").display = self.field("year").display
 
     page = None
     original = ""
@@ -82,6 +85,13 @@ class Add(Dialog):
                 id="date_help",
             )
             yield Input(placeholder="会议、Workshop 和单个专刊使用", id="dates")
+            yield Input(
+                placeholder="当届官方备用链接（可选，多个用空格分隔）", id="fallback"
+            )
+            yield Input(
+                placeholder="会议结束日 YYYY-MM-DD（可选，用于下届检查）",
+                id="event_end",
+            )
             yield Input(placeholder="研究标签，逗号分隔（可选）", id="tags")
             yield Input(
                 placeholder="专刊列表标题关键词，逗号分隔，留空全部（可选）",
@@ -136,7 +146,17 @@ class Add(Dialog):
                     if t.strip()
                 ]
 
-            key = add(page, mode, year, values("tags"), values("keywords"))
+            key = add(
+                page,
+                mode,
+                year,
+                values("tags"),
+                values("keywords"),
+                fallback_urls=self.value("fallback").split()
+                if self.field("fallback").display
+                else [],
+                event_end=(self.value("event_end") or None) if year else None,
+            )
         except (OSError, ValueError) as exc:
             self.info(str(exc))
             self.query_one("#info").scroll_visible()
@@ -228,6 +248,10 @@ class Manager(Dialog):
         previous = self.current()
         self.lib = library()
         self.sources, venues = catalog(self.lib)
+        self.items_by_source = {
+            sid: [v for v in venues.values() if v.subscription == sid]
+            for sid in self.sources
+        }
         workshops = {v.subscription for v in venues.values() if v.kind == "workshop"}
         self.categories = {
             key: (
@@ -257,10 +281,9 @@ class Manager(Dialog):
                 if self.inbox
                 else f"{'暂停' if key in self.lib.paused else '追踪'}  {aliases.get('series:' + key, item.name)} · {MODES[self.categories[key]]}"
             )
-            if not self.inbox and (failures := self.lib.failures.get(key)):
-                label += "  ·  " + (
-                    "仅下届检查失败" if set(failures) == {"next"} else "检查失败"
-                )
+            if not self.inbox:
+                status, _ = summary(self.lib, key, self.items_by_source[key])
+                label += "  ·  " + status
             options.add_option(Text(label))
         if data:
             options.highlighted = min(selected, len(data) - 1)
@@ -289,14 +312,7 @@ class Manager(Dialog):
                 ]
             )
         elif key:
-            message = f"{key}  ·  {self.sources[key].url}\n{self.lib.checks.get(key, '尚未检查')}"
-            if errors := self.lib.failures.get(key):
-                labels = {"next": "下一届", "feed": "专刊订阅源", "journal": "投稿指南"}
-                lines = [f"{key} · {self.lib.checks.get(key, '')[:16]}"]
-                for slot, reason in errors.items():
-                    scope = labels.get(slot, "已有项目 " + slot.removeprefix("item:"))
-                    lines.append(f"{scope} · {reason}")
-                message = "\n".join(lines)
+            message = describe(self.lib, self.sources[key], self.items_by_source[key])
             if self.sources[key].mode == "feed":
                 keywords = "、".join(self.sources[key].keywords) or "全部主题"
                 message += f"\n专刊关键词 · {keywords}"

@@ -77,6 +77,13 @@ def extract(page):
     ):
         page.year = int(match[1])
     for i, line in enumerate(lines):
+        # In CFP tables the second date is the decision, not an extension.
+        if re.match(r"^\W*\d+[- ]pages?\s+(papers?|abstracts?)\b", line, re.I) and any(
+            re.search(r"submission category.*deadline.*decision", header, re.I)
+            for header in lines[max(0, i - 4) : i]
+        ):
+            if match := DATE.search(line):
+                line = "Submission deadline " + line[: match.end()]
         if len(line) > 500 or IGNORE.search(line) or not LABEL.search(line):
             continue
         if not DATE.search(line) and i + 1 < len(lines) and DATE.match(lines[i + 1]):
@@ -196,7 +203,10 @@ def _download(url, connect_timeout):
                         body.extend(chunk)
                         if len(body) > 6_000_000:
                             raise ValueError("页面超过 6 MB")
-                    return parse(url, bytes(body))
+                    try:
+                        return parse(url, bytes(body))
+                    except Exception as exc:
+                        raise ValueError(f"解析失败 {exc}") from exc
         raise ValueError("重定向过多")
     except httpx.TimeoutException:
         raise

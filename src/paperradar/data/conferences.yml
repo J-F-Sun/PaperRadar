@@ -2,7 +2,10 @@
   kind: conference
   tags: [information-theory, mc]
   subscription: isit
+  event_end: 2027-07-02
   edition: 2027
+  fallback_urls:
+    - https://www.itsoc.org/event/isit-2027-paper-submission-deadline-extended
   source: https://2027.ieee-isit.org/
   checked: 2026-12-24
   notes: "意大利索伦托，6 月 27 日至 7 月 2 日。原清单重点目标，正文 5 页 + 参考文献 1 页（页数待复核）。"
@@ -20,6 +23,7 @@
   kind: workshop
   tags: [mc, iobnt]
   subscription: molcom
+  event_end: 2027-04-16
   edition: 2027
   source: https://molecularcommunications.org/call-for-papers-abstracts-and-letters/
   checked: 2026-12-24
@@ -41,6 +45,7 @@
   kind: workshop
   tags: [wireless, communications]
   subscription: icc
+  event_end: 2027-06-03
   edition: 2027
   source: https://icc2027.ieee-icc.org/authors/call-workshop-papers
   checked: 2026-12-24
@@ -55,6 +60,7 @@
   kind: conference
   tags: [mc, nano, bio-inspired]
   subscription: bict
+  event_end: 2027-07-07
   edition: 2027
   source: https://bionetics.eai-conferences.org/2027/call-for-papers/
   checked: 2026-12-24
@@ -69,7 +75,10 @@
   kind: conference
   tags: [nano, mc, iobnt]
   subscription: nano
+  event_end: 2027-07-02
   edition: 2027
+  fallback_urls:
+    - https://ieeenano.org/wp-content/uploads/NANO_2027_call_for_abstract_v2.pdf
   source: https://2027.ieeenano.org/submission/
   checked: 2026-12-24
   notes: "意大利墨西拿，6 月 30 日至 7 月 2 日。关注纳米与分子通信。"
@@ -88,6 +97,7 @@
   kind: conference
   tags: [mc, nano]
   subscription: nanocom
+  event_end: 2027-09-30
   edition: 2027
   source: https://nanocom.acm.org/nanocom2027/cfp.php
   checked: 2026-12-24
@@ -106,6 +116,7 @@
   kind: conference
   tags: [communications, wireless]
   subscription: globecom
+  event_end: 2027-12-16
   edition: 2027
   source: https://www.comsoc.org/conferences-events/ieee-global-communications-conference-2027
   checked: 2026-12-24

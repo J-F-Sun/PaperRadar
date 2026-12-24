@@ -39,6 +39,17 @@ def test_parse():
 
 
 def test_annual(monkeypatch):
+    from datetime import datetime
+
+    class Clock:
+        year = 2027
+
+        @classmethod
+        def now(cls):
+            return datetime(cls.year, 2, 1)
+
+    monkeypatch.setattr(subs, "datetime", Clock)
+
     sources, venues = catalog(library())
     assert len(sources) == 11 and len(venues) == 15
     assert all(v.subscription in sources for v in venues.values())
@@ -68,6 +79,7 @@ def test_annual(monkeypatch):
     assert load()["icc-2027"].personal.starred
     subs.review("icc-2027", True)
     assert load()["icc-2027"].track.previous == date(2027, 1, 17)
+    Clock.year = 2028
     subs.update("icc")
     assert [v.venue.edition for v in library().inbox.values()] == [2029]
     subs.review(next(iter(library().inbox)), True)
