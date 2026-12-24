@@ -1,6 +1,10 @@
 # PaperRadar 0.4.2
 
-个人会议和专刊追踪工具。CLI 和 Textual 工作台共用本地 YAML 与个人记录。TUI 默认打开时检查到期订阅，退出即停止。CLI 本地查询可离线使用。无需常驻进程，不接入 LLM 或日历。
+**PaperRadar 默认追踪分子通信（Molecular Communication）方向的会议、Workshop 和期刊专刊（Special Issues，SI）**，包括 MolCom、ACM NanoCom 和 IEEE T-MBMC 相关专刊。你也可以在 TUI 中通过官网或 CFP 链接添加其他研究方向的订阅。
+
+CLI 和 Textual 工作台共用本地 YAML 与个人记录。TUI 默认打开时检查到期订阅，退出即停止。CLI 本地查询可离线使用。无需常驻进程，不接入 LLM 或日历。
+
+**设计参考**　PaperRadar 借鉴了 [CCF Deadlines（ccfddl/ccf-deadlines）](https://github.com/ccfddl/ccf-deadlines) 用 YAML 组织会议届次、投稿截止时间和时区的做法，并针对本地使用增加了专刊追踪、长期订阅与变更审核。
 
 ## 开始使用
 
