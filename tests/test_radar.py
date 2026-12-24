@@ -199,8 +199,13 @@ def test_footer_shortcuts_and_home():
     async def scenario():
         ui = Radar(load(), assisted=False)
         async with ui.run_test(size=(80, 24)) as pilot:
-            await pilot.pause()
-            footer = ui.screen._compositor.render_strips()[-1].text
+            # The footer mounts its key labels after the first bindings refresh.
+            async with asyncio.timeout(3):
+                while True:
+                    await pilot.pause()
+                    footer = ui.screen._compositor.render_strips()[-1].text
+                    if footer.strip():
+                        break
             assert (
                 footer.split() == "/ 搜索 f 类型 s 收藏 o 官网 q 退出 ? 快捷键".split()
             )

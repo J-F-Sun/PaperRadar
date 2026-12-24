@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from threading import Event
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from paperradar import subscriptions as subs
@@ -134,7 +135,9 @@ def test_manual_mode_and_retry(monkeypatch):
             assert "异常 0" in str(ui.bar.content)
 
     asyncio.run(scenario())
-    assert "--manual" in CliRunner().invoke(app, ["tui", "--help"]).stdout
+    result = CliRunner().invoke(app, ["tui", "--help"])
+    assert result.exit_code == 0
+    assert "--manual" in Text.from_ansi(result.stdout).plain
 
 
 def test_exit_while_slow(monkeypatch):
@@ -151,8 +154,8 @@ def test_exit_while_slow(monkeypatch):
     async def scenario():
         ui = Radar(load())
         async with ui.run_test() as pilot:
-            await pilot.pause()
-            assert started.is_set() and ui.syncing
+            assert await asyncio.to_thread(started.wait, 2)
+            assert ui.syncing
             await pilot.press("r", "q")
 
     try:
