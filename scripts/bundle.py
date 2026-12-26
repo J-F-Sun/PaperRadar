@@ -78,9 +78,11 @@ def archive():
             binary.with_suffix(".zip"), "w", zipfile.ZIP_DEFLATED
         ) as out:
             out.write(binary, binary.name)
+            out.write(root / "LICENSE", "LICENSE")
     else:
         with tarfile.open(binary.with_suffix(".tar.gz"), "w:gz") as out:
             out.add(binary, arcname=binary.name)
+            out.add(root / "LICENSE", arcname="LICENSE")
 
 
 if __name__ == "__main__":

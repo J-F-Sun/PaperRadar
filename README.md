@@ -1,5 +1,7 @@
 # PaperRadar 0.4.2
 
+**[MIT-NC 非商业许可](LICENSE)** · 商业使用须事先取得版权持有人的书面授权。
+
 **PaperRadar 默认追踪分子通信（Molecular Communication）方向的会议、Workshop 和期刊专刊（Special Issues，SI）**，包括 MolCom、ACM NanoCom 和 IEEE T-MBMC 相关专刊。你也可以在 TUI 中通过官网或 CFP 链接添加其他研究方向的订阅。
 
 CLI 和 Textual 工作台共用本地 YAML 与个人记录。TUI 默认打开时检查到期订阅，退出即停止。CLI 本地查询可离线使用。无需常驻进程，不接入 LLM 或日历。
@@ -212,6 +214,12 @@ TUI 列表中按 `?` 查看完整快捷键，按 Esc 或 ? 返回。按 `H` 回�
 ```sh
 uv run --locked --no-default-groups --group bundle python scripts/bundle.py
 ```
+
+## 许可与商业授权
+
+PaperRadar 采用自定义的 [MIT Non-Commercial License（MIT-NC）](LICENSE)。与标准 MIT 许可证不同，本许可仅允许非商业用途，包括非商业的个人使用、教学和学术研究。你可以在此范围内修改和分发程序。分发源码、修改版或二进制程序时，请保留版权声明和完整许可文本。
+
+如需销售软件、集成到付费产品或用于提供收费服务，请先向版权持有人 [J-F-Sun](https://github.com/J-F-Sun) 申请书面授权。第三方依赖和材料适用各自的许可证。完整条款以 [LICENSE](LICENSE) 为准。
 
 ## 开发验证
 
